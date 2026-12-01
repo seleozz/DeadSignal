@@ -6,6 +6,7 @@ namespace DeadSignal
     public sealed class ToggleObjectInteractable : Interactable
     {
         [SerializeField] private GameObject target;
+        [SerializeField] private GameObject[] additionalTargets;
         [SerializeField] private string turnOnPrompt;
         [SerializeField] private string turnOffPrompt;
 
@@ -15,7 +16,25 @@ namespace DeadSignal
         public override void Interact()
         {
             if (target != null)
-                target.SetActive(!target.activeSelf);
+            {
+                bool powered = !target.activeSelf;
+                target.SetActive(powered);
+                SetAdditionalTargets(powered);
+            }
+        }
+
+        private void OnEnable()
+        {
+            if (target != null)
+                SetAdditionalTargets(target.activeSelf);
+        }
+
+        private void SetAdditionalTargets(bool active)
+        {
+            if (additionalTargets == null) return;
+            foreach (GameObject linkedTarget in additionalTargets)
+                if (linkedTarget != null && linkedTarget != target)
+                    linkedTarget.SetActive(active);
         }
     }
 }

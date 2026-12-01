@@ -1,0 +1,22 @@
+{
+  "originalTriangles": 521432,
+  "originalObjects": 33,
+  "lods": [
+    {
+      "name": "GamingChair_LOD0",
+      "triangles": 24000,
+      "vertices": 25244
+    },
+    {
+      "name": "GamingChair_LOD1",
+      "triangles": 8000,
+      "vertices": 13976
+    },
+    {
+      "name": "GamingChair_LOD2",
+      "triangles": 2000,
+      "vertices": 9518
+    }
+  ],
+  "materials": 6
+}

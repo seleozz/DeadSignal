@@ -1,0 +1,13 @@
+using UnityEngine;
+using UnityEditor;
+using System.Linq;
+var bed=GameObject.Find("Furniture/Blender Bed");
+var lod=bed.GetComponent<LODGroup>();lod.ForceLOD(0);
+var bounds=lod.GetLODs()[0].renderers[0].bounds;
+var go=new GameObject("Temporary bed preview camera");var cam=go.AddComponent<Camera>();
+cam.transform.position=bounds.center+new Vector3(2f,1.55f,-1.65f);cam.transform.LookAt(bounds.center);cam.fieldOfView=55;cam.nearClipPlane=.03f;cam.farClipPlane=25;
+var rt=new RenderTexture(900,700,24);cam.targetTexture=rt;cam.Render();
+var prev=RenderTexture.active;RenderTexture.active=rt;var tex=new Texture2D(900,700,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,900,700),0,0);tex.Apply();
+System.IO.File.WriteAllBytes("D:/DeadSignal/Work/bed-preview.png",tex.EncodeToPNG());
+RenderTexture.active=prev;cam.targetTexture=null;Object.DestroyImmediate(tex);Object.DestroyImmediate(rt);Object.DestroyImmediate(go);lod.ForceLOD(-1);
+return new {oldBedActive=bed.transform.parent.Find("Bed").gameObject.activeSelf,collider=bed.GetComponent<BoxCollider>().bounds.ToString(),material=lod.GetLODs()[0].renderers[0].sharedMaterial.name};

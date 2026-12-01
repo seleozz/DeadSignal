@@ -85,33 +85,33 @@ namespace DeadSignal.Editor
         private void BuildShell(Transform room)
         {
             Transform shell = Group("Shell", room);
-            Box(shell, "Floor", (0, -0.10f, 0), (6.36f, 0.20f, 5.36f), floor);
-            Box(shell, "Ceiling", (0, 2.90f, 0), (6.36f, 0.20f, 5.36f), ceiling);
-            Box(shell, "North Wall", (0, 1.4f, 2.59f), (6.36f, 2.8f, 0.18f), navy);
-            Box(shell, "West Wall", (-3.09f, 1.4f, 0), (0.18f, 2.8f, 5), plaster);
+            Box(shell, "Floor", (0, -0.10f, 0), (8.36f, 0.2f, 7.36f), floor);
+            Box(shell, "Ceiling", (0, 2.90f, 0), (8.36f, 0.2f, 7.36f), ceiling);
+            Box(shell, "North Wall", (0f, 1.4f, 3.59f), (8.36f, 2.8f, 0.18f), navy);
+            Box(shell, "West Wall", (-4.09f, 1.4f, 0f), (0.18f, 2.8f, 7f), plaster);
 
             Transform window = Group("East Wall and Window", room);
-            Box(window, "Wall South of Window", (3.09f, 1.4f, -1.725f), (0.18f, 2.8f, 1.55f), plaster);
-            Box(window, "Wall North of Window", (3.09f, 1.4f, 1.725f), (0.18f, 2.8f, 1.55f), plaster);
-            Box(window, "Wall Below Window", (3.09f, 0.50f, 0), (0.18f, 1, 1.9f), plaster);
-            Box(window, "Wall Above Window", (3.09f, 2.52f, 0), (0.18f, 0.56f, 1.9f), plaster);
-            var pane = Box(window, "Glass Pane", (3.09f, 1.62f, 0), (0.035f, 1.24f, 1.9f), sky);
+            Box(window, "Wall South of Window", (4.09f, 1.4f, -2.225f), (0.18f, 2.8f, 2.55f), plaster);
+            Box(window, "Wall North of Window", (4.09f, 1.4f, 2.225f), (0.18f, 2.8f, 2.55f), plaster);
+            Box(window, "Wall Below Window", (4.09f, 0.5f, 0f), (0.18f, 1, 1.9f), plaster);
+            Box(window, "Wall Above Window", (4.09f, 2.52f, 0f), (0.18f, 0.56f, 1.9f), plaster);
+            var pane = Box(window, "Glass Pane", (4.09f, 1.62f, 0f), (0.035f, 1.24f, 1.9f), sky);
             pane.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-            Box(window, "Window Sill", (2.99f, 1.025f, 0), (0.26f, 0.05f, 1.98f), walnut);
-            Box(window, "Window Head", (3.035f, 2.21f, 0), (0.14f, 0.06f, 1.9f), black, false);
+            Box(window, "Window Sill", (3.99f, 1.025f, 0f), (0.26f, 0.05f, 1.98f), walnut);
+            Box(window, "Window Head", (4.035f, 2.21f, 0f), (0.14f, 0.06f, 1.9f), black, false);
             foreach (float z in new[] { -0.92f, 0f, 0.92f })
-                Box(window, "Window Mullion", (3.035f, 1.62f, z), (0.14f, 1.2f, 0.055f), black, false);
-            Box(window, "Window Crossbar", (3.035f, 1.88f, 0), (0.14f, 0.045f, 1.9f), black, false);
+                Box(window, "Window Mullion", (4.035f, 1.62f, z), (0.14f, 1.2f, 0.055f), black, false);
+            Box(window, "Window Crossbar", (4.035f, 1.88f, 0f), (0.14f, 0.045f, 1.9f), black, false);
 
             Transform doorway = Group("South Wall and Doorway", room);
-            Box(doorway, "Wall West of Doorway", (-0.945f, 1.4f, -2.59f), (4.11f, 2.8f, 0.18f), plaster);
-            Box(doorway, "Wall East of Doorway", (2.595f, 1.4f, -2.59f), (0.81f, 2.8f, 0.18f), plaster);
-            Box(doorway, "Door Header", (1.65f, 2.48f, -2.59f), (1.08f, 0.64f, 0.18f), plaster);
+            Box(doorway, "Wall West of Doorway", (-1.445f, 1.4f, -3.59f), (5.11f, 2.8f, 0.18f), plaster);
+            Box(doorway, "Wall East of Doorway", (3.095f, 1.4f, -3.59f), (1.81f, 2.8f, 0.18f), plaster);
+            Box(doorway, "Door Header", (1.65f, 2.48f, -3.59f), (1.08f, 0.64f, 0.18f), plaster);
             foreach (float x in new[] { 1.135f, 2.165f })
-                Box(doorway, "Door Jamb", (x, 1.08f, -2.59f), (0.05f, 2.16f, 0.21f), walnut);
-            Box(doorway, "Door Trim", (1.65f, 2.135f, -2.59f), (1.03f, 0.05f, 0.21f), walnut);
+                Box(doorway, "Door Jamb", (x, 1.08f, -3.59f), (0.05f, 2.16f, 0.21f), walnut);
+            Box(doorway, "Door Trim", (1.65f, 2.135f, -3.59f), (1.03f, 0.05f, 0.21f), walnut);
 
-            Transform landing = Group("Exit Landing", room);
+            Transform landing = Group("Exit Landing", room, (0, 0, -1));
             Box(landing, "Landing Floor", (1.65f, -0.10f, -3.30f), (1.26f, 0.20f, 1.30f), floor);
             Box(landing, "Landing Ceiling", (1.65f, 2.21f, -3.30f), (1.26f, 0.10f, 1.30f), ceiling);
             Box(landing, "Landing Left", (1.065f, 1.08f, -3.30f), (0.09f, 2.16f, 1.30f), navy);
@@ -121,7 +121,7 @@ namespace DeadSignal.Editor
 
         private void BuildDesk(Transform furniture)
         {
-            Transform desk = Group("Streaming Desk", furniture, (-0.78f, 0, 2.06f));
+            Transform desk = Group("Streaming Desk", furniture, (-0.78f, 0f, 3.06f));
             Box(desk, "Desktop", (0, 0.76f, 0), (2.40f, 0.08f, 0.78f), walnut);
             foreach (float x in new[] { -1.07f, 1.07f })
                 foreach (float z in new[] { -0.28f, 0.28f })
@@ -168,7 +168,7 @@ namespace DeadSignal.Editor
 
         private void BuildChair(Transform furniture)
         {
-            Transform chair = Group("Gaming Chair", furniture, (-0.90f, 0, 1.10f));
+            Transform chair = Group("Gaming Chair", furniture, (-0.9f, 0f, 2.1f));
             chair.localRotation = Quaternion.Euler(0, -16, 0);
             Box(chair, "Seat", (0, 0.48f, 0), (0.55f, 0.14f, 0.55f), fabric);
             Box(chair, "Backrest", (0, 0.855f, -0.24f), (0.53f, 0.78f, 0.13f), black);
@@ -182,21 +182,21 @@ namespace DeadSignal.Editor
 
         private void BuildBedAndStorage(Transform furniture)
         {
-            Transform bed = Group("Bed", furniture, (-2.19f, 0, -0.89f));
+            Transform bed = Group("Bed", furniture, (-3.19f, 0f, -1.39f));
             Box(bed, "Bed Base", (0, 0.195f, 0), (1.43f, 0.39f, 2.13f), walnut);
             Box(bed, "Mattress", (0, 0.49f, 0), (1.38f, 0.22f, 2.08f), linen);
             Box(bed, "Duvet", (0, 0.616f, -0.25f), (1.40f, 0.063f, 1.60f), fabric, false);
             Box(bed, "Pillow", (0, 0.669f, 0.75f), (0.78f, 0.13f, 0.35f), linen, false);
             Box(bed, "Headboard", (0, 0.46f, 1.09f), (1.45f, 0.92f, 0.11f), walnut);
 
-            Transform wardrobe = Group("Wardrobe", furniture, (2.23f, 0, 2.13f));
+            Transform wardrobe = Group("Wardrobe", furniture, (3.23f, 0f, 3.13f));
             Box(wardrobe, "Wardrobe Body", (0, 1.04f, 0), (1.34f, 2.08f, 0.65f), walnut);
             foreach (float x in new[] { -0.329f, 0.329f })
                 Box(wardrobe, "Wardrobe Front", (x, 1.055f, -0.335f), (0.64f, 1.95f, 0.045f), navy);
             foreach (float x in new[] { -0.06f, 0.06f })
                 Box(wardrobe, "Wardrobe Handle", (x, 1.03f, -0.374f), (0.025f, 0.23f, 0.03f), black, false);
 
-            Transform shelf = Group("Shelving Unit", furniture, (2.70f, 0, -1.54f));
+            Transform shelf = Group("Shelving Unit", furniture, (3.7f, 0f, -2.04f));
             shelf.localRotation = Quaternion.Euler(0, 90, 0);
             foreach (float x in new[] { -0.404f, 0.404f })
                 Box(shelf, "Shelving Side", (x, 0.87f, 0), (0.065f, 1.74f, 0.42f), black);
@@ -215,9 +215,9 @@ namespace DeadSignal.Editor
             Box(lighting, "Ceiling Fixture", (-0.15f, 2.76f, -0.42f), (0.84f, 0.075f, 0.20f), black, false);
             Box(lighting, "Ceiling Diffuser", (-0.15f, 2.718f, -0.42f), (0.77f, 0.015f, 0.15f), lampGlow, false);
             LightAt(lighting, "Warm Ceiling Fill", (-0.15f, 2.61f, -0.42f), "#FFD3AF", 3.8f, 6.2f, LightShadows.Soft);
-            LightAt(lighting, "Cool Window Fill", (2.78f, 1.84f, 0.05f), "#7FADFF", 2.9f, 4.1f, LightShadows.Soft);
-            LightAt(lighting, "Magenta Desk Accent", (-1.68f, 0.39f, 2.29f), "#C66AFF", 1.5f, 2.4f, LightShadows.None);
-            LightAt(lighting, "Landing Light", (1.65f, 1.95f, -3.50f), "#C4A088", 0.85f, 2.1f, LightShadows.None);
+            LightAt(lighting, "Cool Window Fill", (3.78f, 1.84f, 0.05f), "#7FADFF", 2.9f, 4.1f, LightShadows.Soft);
+            LightAt(lighting, "Magenta Desk Accent", (-1.68f, 0.39f, 3.29f), "#C66AFF", 1.5f, 2.4f, LightShadows.None);
+            LightAt(lighting, "Landing Light", (1.65f, 1.95f, -4.50f), "#C4A088", 0.85f, 2.1f, LightShadows.None);
         }
 
         private static void BuildPlayer(InputActionAsset input)

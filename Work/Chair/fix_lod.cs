@@ -1,0 +1,13 @@
+using UnityEngine;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using System.Linq;
+var chair=GameObject.Find("Furniture/Optimized Gaming Chair");
+var groups=chair.GetComponentsInChildren<LODGroup>(true);
+foreach(var g in groups)if(g.gameObject!=chair)Object.DestroyImmediate(g);
+var root=chair.GetComponent<LODGroup>();root.RecalculateBounds();
+PrefabUtility.SaveAsPrefabAsset(chair,"Assets/DeadSignal/Art/GamingChair/GamingChair.prefab");
+EditorSceneManager.MarkSceneDirty(chair.scene);EditorSceneManager.SaveScene(chair.scene);
+SceneView.lastActiveSceneView.sceneLighting=false;
+SceneView.lastActiveSceneView.LookAt(chair.transform.position+Vector3.up*.68f,Quaternion.Euler(12,0,0),1.2f);
+return new {lodGroups=chair.GetComponentsInChildren<LODGroup>().Length,lods=root.lodCount,colliders=chair.GetComponents<Collider>().Length,position=chair.transform.position.ToString()};

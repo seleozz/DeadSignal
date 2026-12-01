@@ -1,0 +1,91 @@
+[
+  {
+    "name": "Sofa",
+    "sourceObjects": 10,
+    "originalTriangles": 17500,
+    "dimensions": [
+      2.4004294872283936,
+      0.760001003742218,
+      0.911787211894989
+    ],
+    "missingTextureFallbacks": [
+      "BookCover"
+    ],
+    "lods": [
+      8998,
+      3500,
+      999
+    ]
+  },
+  {
+    "name": "CoffeeTable",
+    "sourceObjects": 16,
+    "originalTriangles": 533352,
+    "dimensions": [
+      1.1289750337600708,
+      0.5662626624107361,
+      0.48124608397483826
+    ],
+    "missingTextureFallbacks": [
+      "Tea Table ",
+      "Phone Display"
+    ],
+    "lods": [
+      9998,
+      3000,
+      2602
+    ]
+  },
+  {
+    "name": "TVCabinet",
+    "sourceObjects": 22,
+    "originalTriangles": 64626,
+    "dimensions": [
+      2.131962299346924,
+      0.45702141523361206,
+      0.3515210747718811
+    ],
+    "missingTextureFallbacks": [
+      "BookCover",
+      "Cabinet",
+      "Remote"
+    ],
+    "lods": [
+      4499,
+      1600,
+      500
+    ]
+  },
+  {
+    "name": "Television",
+    "sourceObjects": 1,
+    "originalTriangles": 92,
+    "dimensions": [
+      1.8740969896316528,
+      0.07637020200490952,
+      1.0710633993148804
+    ],
+    "missingTextureFallbacks": [
+      "TVDisplay"
+    ],
+    "lods": [
+      76
+    ]
+  },
+  {
+    "name": "Soundbar",
+    "sourceObjects": 9,
+    "originalTriangles": 13958,
+    "dimensions": [
+      1.7230781316757202,
+      0.09989642351865768,
+      0.12218084931373596
+    ],
+    "missingTextureFallbacks": [],
+    "lods": [
+      2200,
+      800,
+      397
+    ]
+  }
+]

@@ -1,0 +1,92 @@
+{
+  "version": "1.1.0",
+  "binaries": {
+    "darwin-arm64": {
+      "filename": "unity-darwin-arm64",
+      "sha256": "f292255f99434764d61b8cf61b72f3be60e0383934b4c35f82d9daaa72aa6a05",
+      "size": 39257040,
+      "brotli": {
+        "filename": "unity-darwin-arm64.br",
+        "sha256": "6536b32883135af1a0b027d20d3bc0dd57e56e0384f656abb3df821d66c7cfb7",
+        "size": 12345922
+      }
+    },
+    "darwin-x64": {
+      "filename": "unity-darwin-x64",
+      "sha256": "969850c6d2377523c66c3f519ee90d5ac9cd39de3f4e16a0f914aff5d83f8903",
+      "size": 41754160,
+      "brotli": {
+        "filename": "unity-darwin-x64.br",
+        "sha256": "3721e1efaf67962a81fc44ffc07a37b67038f3a0131df70e5245adead1d0e683",
+        "size": 13894245
+      }
+    },
+    "linux-arm64": {
+      "filename": "unity-linux-arm64",
+      "sha256": "f981954e87c08cef32df5084acaea0cc88c714db2e238ab9a42f0b46ea872a51",
+      "size": 39565688,
+      "brotli": {
+        "filename": "unity-linux-arm64.br",
+        "sha256": "e65c0f47031be14a7010ab18d3e2e84d8f7374d5ea5f650b4c014f8fb1c8df0e",
+        "size": 12496307
+      }
+    },
+    "linux-arm64-appimage": {
+      "filename": "unity-linux-arm64.AppImage",
+      "sha256": "a7e69becad1d122d844d08e10227cb1cfeea7d4b427af7be04a31bbe74a7f350",
+      "size": 18131464
+    },
+    "linux-x64": {
+      "filename": "unity-linux-x64",
+      "sha256": "780c785eda7479eed2edb8d151c490bf33b540ebb08972965e8d48263bb68ab0",
+      "size": 45467456,
+      "brotli": {
+        "filename": "unity-linux-x64.br",
+        "sha256": "b5fadcbfe848def461a5088c82993af68f3ccb17378f67ef8f64fed428d9936c",
+        "size": 14290155
+      }
+    },
+    "linux-x64-appimage": {
+      "filename": "unity-linux-x64.AppImage",
+      "sha256": "2211f8619335918aaf8d85797f3d64839eea2e1cdc5b7d57c5b300f91d5cda5c",
+      "size": 20093432
+    },
+    "win32-arm64": {
+      "filename": "unity-windows-arm64.exe",
+      "sha256": "a4a77ed703dd27157c5c09d4f1558ff1fdbb17b8d3c87b8eb11e1e1baaed6a9e",
+      "size": 42548144,
+      "brotli": {
+        "filename": "unity-windows-arm64.exe.br",
+        "sha256": "bd462332b1d8d6cd634a382d32d8eac88cf3ac128e1dfcc2037923367ce58f58",
+        "size": 12745599
+      }
+    },
+    "win32-x64": {
+      "filename": "unity-windows-x64.exe",
+      "sha256": "7c744f5e1e2304a403f9138a75ef4367998876d806472d718de06275249bceab",
+      "size": 48868776,
+      "brotli": {
+        "filename": "unity-windows-x64.exe.br",
+        "sha256": "a01ed161b8848edf83cceb153116f0306e2bb9915cb7faf7ae6fcbd2e9dacd16",
+        "size": 14157122
+      }
+    }
+  },
+  "packageManagers": {
+    "apt": {
+      "package": "unity-cli"
+    },
+    "rpm": {
+      "package": "unity-cli"
+    },
+    "homebrew": {
+      "package": "unity-cli"
+    },
+    "npm": {
+      "package": "@unity/cli"
+    },
+    "winget": {
+      "package": "Unity.CLI"
+    }
+  }
+}
