@@ -1,0 +1,6 @@
+Gaming Setup (low-poly) by LagzDesign
+https://sketchfab.com/3d-models/gaming-setup-low-poly-caffb0d42a594ac2b67970af07d10a5f
+
+The model page lists Creative Commons Attribution.
+Changes in this Unity adaptation: exported triangulated meshes with UVs and normals, mapped the original textures to URP materials, and fitted the parts to the existing StreamerRoom workstation. One monitor is reused for the third screen in the room.
+The provided source ZIP contains no separate texture-license notices.
