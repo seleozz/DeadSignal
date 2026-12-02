@@ -47,7 +47,7 @@ namespace DeadSignal.Streaming
             startStream.onClick.AddListener(() => computer.Session.StartStream());
             startAuction.onClick.AddListener(() => computer.Session.StartAuction());
             settingsButton.onClick.AddListener(OpenSettings);
-            closeButton.onClick.AddListener(computer.Close);
+            closeButton.onClick.AddListener(computer.ReturnToDesktop);
             saveSettings.onClick.AddListener(SaveSettings);
             cancelSettings.onClick.AddListener(CloseSettings);
             acknowledge.onClick.AddListener(() => computer.Session.AcknowledgeForest());

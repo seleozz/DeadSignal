@@ -5,9 +5,9 @@ namespace DeadSignal.Streaming
 {
     public sealed class StreamSession
     {
-        public const string DefaultTitle = "Late Shift / You Pick the Location";
+        public const string DefaultTitle = "Поздняя смена / Вы выбираете место";
         public const int AnonymousAmount = 300_000;
-        public const string AnonymousMessage = "Go to the forest. And whatever happens, do not turn off the stream.";
+        public const string AnonymousMessage = "Езжай в лес. И что бы ни случилось, не выключай стрим.";
         public const int ForestIndex = 3;
         public const float AuctionLength = 21f;
 
@@ -40,23 +40,23 @@ namespace DeadSignal.Streaming
 
         public static IReadOnlyList<string> Destinations { get; } = Array.AsReadOnly(new[]
         {
-            "Abandoned Hospital", "Old Mine", "Abandoned Factory", "Mysterious Abandoned Forest"
+            "Заброшенная больница", "Старая шахта", "Заброшенный завод", "Загадочный заброшенный лес"
         });
 
         private static readonly ChatLine[] Audience =
         {
-            new("Max228", "Finally, you're live!"),
-            new("Lera", "Where are we going today?"),
-            new("GhostHunter", "Show us something interesting!"),
-            new("Alex", "Start the auction!"),
-            new("Vika", "Audio is clear on my end."),
-            new("Sidequest", "Got here just in time."),
-            new("lumen", "Someone clip this when we pick a spot."),
-            new("STATIC_91", "That room cam is a vibe."),
-            new("moth", "Checking in from the night shift."),
-            new("Lera", "Give me a second, getting headphones."),
-            new("Alex", "Who's staying until the end?"),
-            new("GhostHunter", "Let's see how this goes.")
+            new("Max228", "Наконец-то ты в эфире!"),
+            new("Lera", "Куда сегодня едем?"),
+            new("GhostHunter", "Покажи что-нибудь интересное!"),
+            new("Alex", "Запускай аукцион!"),
+            new("Vika", "У меня звук чистый."),
+            new("Sidequest", "Успел к самому началу."),
+            new("lumen", "Кто-нибудь запишите клип, когда выберем место."),
+            new("STATIC_91", "С этой камерой в комнате атмосферно."),
+            new("moth", "Привет с ночной смены."),
+            new("Lera", "Секунду, возьму наушники."),
+            new("Alex", "Кто до конца досмотрит?"),
+            new("GhostHunter", "Посмотрим, что из этого выйдет.")
         };
 
         private static readonly Bid[] ScheduledBids =
@@ -78,6 +78,8 @@ namespace DeadSignal.Streaming
         private int chatIndex;
         private int bidIndex;
         private int ordinaryDonations;
+        private bool manualAuction;
+        private bool pendingAnonymousBid;
 
         public event Action Changed;
         public event Action<Donation, bool> DonationReceived;
@@ -98,6 +100,17 @@ namespace DeadSignal.Streaming
         public int BidAmount(int index) => bids[index];
         public string Bidder(int index) => bidders[index];
 
+        internal void UseManualAuction() => manualAuction = true;
+
+        public bool StopStream()
+        {
+            if (!IsLive) return false;
+            if (Auction == AuctionState.Running) FinishAuction();
+            IsLive = false;
+            Changed?.Invoke();
+            return true;
+        }
+
         public void UpdateSettings(string title, bool alertsEnabled)
         {
             string value = string.IsNullOrWhiteSpace(title) ? DefaultTitle : title.Trim();
@@ -112,17 +125,56 @@ namespace DeadSignal.Streaming
         {
             if (IsLive) return false;
             IsLive = true;
-            Auction = AuctionState.Ready;
-            AddChat("SYSTEM", "Chat is connected.");
+            liveElapsed = 0;
+            nextChatAt = .8f;
+            chatIndex = ordinaryDonations = 0;
+            if (!manualAuction || Auction == AuctionState.Locked) Auction = AuctionState.Ready;
+            AddChat("SYSTEM", "Чат подключён.");
             Changed?.Invoke();
             return true;
         }
 
         public bool StartAuction()
         {
-            if (Auction != AuctionState.Ready) return false;
+            if (!IsLive || Auction == AuctionState.Running || Auction == AuctionState.AwaitingAcknowledgement) return false;
+            if (!manualAuction && Auction != AuctionState.Ready) return false;
+            Array.Clear(bids, 0, bids.Length);
+            Array.Clear(bidders, 0, bidders.Length);
+            bidIndex = 0;
+            auctionElapsed = 0;
+            WinningDestination = -1;
             Auction = AuctionState.Running;
-            AddChat("SYSTEM", "Bidding is open. Pick a destination.");
+            AddChat("SYSTEM", "Ставки открыты. Выберите место.");
+            if (pendingAnonymousBid) TriggerAnonymousDonation();
+            Changed?.Invoke();
+            return true;
+        }
+
+        public void TriggerAnonymousDonation()
+        {
+            if (Auction != AuctionState.Running)
+            {
+                pendingAnonymousBid = true;
+                return;
+            }
+            if (bids[ForestIndex] >= AnonymousAmount) return;
+            pendingAnonymousBid = false;
+            bids[ForestIndex] += AnonymousAmount;
+            bidders[ForestIndex] = "Anonymous";
+            AcceptDonation(new Donation("Anonymous", AnonymousAmount, AnonymousMessage), true);
+            AddChat("Lera", "Погодите. Кто это прислал?");
+            Changed?.Invoke();
+        }
+
+        public bool FinishAuction()
+        {
+            if (Auction != AuctionState.Running) return false;
+            if (!manualAuction) TriggerAnonymousDonation();
+            WinningDestination = 0;
+            for (int i = 1; i < bids.Length; i++)
+                if (bids[i] > bids[WinningDestination]) WinningDestination = i;
+            Auction = bids[ForestIndex] >= AnonymousAmount && WinningDestination == ForestIndex
+                ? AuctionState.AwaitingAcknowledgement : AuctionState.Acknowledged;
             Changed?.Invoke();
             return true;
         }
@@ -131,7 +183,7 @@ namespace DeadSignal.Streaming
         {
             if (Auction != AuctionState.AwaitingAcknowledgement) return false;
             Auction = AuctionState.Acknowledged;
-            AddChat("SYSTEM", "Destination locked: Mysterious Abandoned Forest.");
+            AddChat("SYSTEM", "Место выбрано: " + Destinations[ForestIndex] + ".");
             Changed?.Invoke();
             ForestAccepted?.Invoke();
             return true;
@@ -158,13 +210,13 @@ namespace DeadSignal.Streaming
             bool donationChanged = false;
             if (ordinaryDonations == 0 && liveElapsed >= 6f)
             {
-                AcceptDonation(new Donation("Vika", 350, "For coffee on the road."), false);
+                AcceptDonation(new Donation("Vika", 350, "На кофе в дорогу."), false);
                 ordinaryDonations++;
                 donationChanged = true;
             }
             if (ordinaryDonations == 1 && liveElapsed >= 14f)
             {
-                AcceptDonation(new Donation("Sidequest", 850, "Night shift checking in."), false);
+                AcceptDonation(new Donation("Sidequest", 850, "Привет с ночной смены."), false);
                 ordinaryDonations++;
                 donationChanged = true;
             }
@@ -175,19 +227,23 @@ namespace DeadSignal.Streaming
                 while (bidIndex < ScheduledBids.Length && ScheduledBids[bidIndex].At <= auctionElapsed)
                 {
                     Bid bid = ScheduledBids[bidIndex++];
-                    bids[bid.Destination] = bid.Amount;
-                    bidders[bid.Destination] = bid.Bidder;
+                    if (manualAuction)
+                    {
+                        bids[bid.Destination] += bid.Amount;
+                        if (bid.Destination != ForestIndex || bids[ForestIndex] < AnonymousAmount)
+                            bidders[bid.Destination] = bid.Bidder;
+                        AcceptDonation(new Donation(bid.Bidder, bid.Amount, Destinations[bid.Destination]), false);
+                    }
+                    else
+                    {
+                        bids[bid.Destination] = bid.Amount;
+                        bidders[bid.Destination] = bid.Bidder;
+                    }
                 }
 
                 if (auctionElapsed >= AuctionLength)
                 {
-                    bids[ForestIndex] = AnonymousAmount;
-                    bidders[ForestIndex] = "Anonymous";
-                    WinningDestination = ForestIndex;
-                    Auction = AuctionState.AwaitingAcknowledgement;
-                    AcceptDonation(new Donation("Anonymous", AnonymousAmount, AnonymousMessage), true);
-                    AddChat("Max228", "Did anyone else see that amount?");
-                    AddChat("Lera", "Wait. Who sent that?");
+                    FinishAuction();
                 }
             }
 
@@ -207,7 +263,7 @@ namespace DeadSignal.Streaming
 
         private void AcceptDonation(Donation donation, bool isStoryEvent)
         {
-            if (donations.Count == 3) donations.RemoveAt(0);
+            if (donations.Count == (manualAuction ? 40 : 3)) donations.RemoveAt(0);
             donations.Add(donation);
             DonationReceived?.Invoke(donation, isStoryEvent);
         }

@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2299c72c836eee74d8dbff74dacab356, type: 3}
+  m_Name: NorthwellStyle
+  m_EditorClassIdentifier: Assembly-CSharp::DeadSignal.Streaming.NorthwellSkin
+  font: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  terminalFont: {fileID: 11400000, guid: b665b051c8c59634aa1dd45d70d91a55, type: 2}
+  lockWallpaper: {fileID: 2800000, guid: b72781bb600cf424a9ea9cd74fafa920, type: 3}
+  desktopWallpaper: {fileID: 2800000, guid: 7125bc347c28e1d4ab4790d1fca6f54a, type: 3}
+  windowPrefab: {fileID: 1211176998909952523, guid: 4458056885029324cbd92d0338dae770, type: 3}
+  graphite: {r: 0.14117648, g: 0.14117648, b: 0.14117648, a: 1}
+  deep: {r: 0.09411765, g: 0.09411765, b: 0.09411765, a: 1}
+  surface: {r: 0.1882353, g: 0.1882353, b: 0.1882353, a: 1}
+  text: {r: 0.87058824, g: 0.85490197, b: 0.8235294, a: 1}
+  muted: {r: 0.7019608, g: 0.6784314, b: 0.6392157, a: 1}
+  accent: {r: 0.9098039, g: 0.45882353, b: 0.14117648, a: 1}
+  edge: {r: 0.3254902, g: 0.3019608, b: 0.27450982, a: 1}
+  success: {r: 0.5921569, g: 0.70980394, b: 0.52156866, a: 1}
+  startup: {fileID: 8300000, guid: 8d05566e70cb79c419e45c78f03801fd, type: 3}
+  unlock: {fileID: 8300000, guid: 537cf3c19ffc09a4a93cbdf558c02c6f, type: 3}
+  click: {fileID: 8300000, guid: 2ddeefb23c71d1d448e39a1b4417aaec, type: 3}
+  open: {fileID: 8300000, guid: b30078dc755fa234eab682e11e33935d, type: 3}
+  close: {fileID: 8300000, guid: e0a97e9a4b74cb14cbfe6b8dd9e07e92, type: 3}
+  message: {fileID: 8300000, guid: 5b3dbbe66ddf2454187a961ea79b92a4, type: 3}
+  notification: {fileID: 8300000, guid: f993abd1b15e62c4fbeffba4179094d3, type: 3}
+  donation: {fileID: 8300000, guid: f879572ff52d144499bdd828317b370c, type: 3}
+  tick: {fileID: 8300000, guid: 07a78a07ee47f4648a36cecb8fd2894c, type: 3}
+  result: {fileID: 8300000, guid: 24d4eadb0d8184742b4592b669060eea, type: 3}
+  error: {fileID: 8300000, guid: 26556afb9780c3a4198b57a574598ec6, type: 3}
+  shutdown: {fileID: 8300000, guid: 40de67b28cd821d488ed19ef6db8c00d, type: 3}

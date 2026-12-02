@@ -22,6 +22,14 @@ namespace DeadSignal
         private float pitch;
         private float verticalSpeed;
         private bool gameplayInputBlocked;
+        private CanvasGroup wakeScreen;
+        private CanvasGroup wakePrompt;
+        private TMPro.TMP_FontAsset wakeFont;
+        private float wakeIdleTime;
+        private bool wakingUp;
+        private float wakeElapsed;
+        private WakeUpAnimation wakeAnimation;
+        private const float WakeFadeDuration = 1.2f;
 
         public bool HasGameplayFocus => !gameplayInputBlocked && Application.isFocused && Cursor.lockState == CursorLockMode.Locked;
         public bool InteractPressed => HasGameplayFocus && interactAction != null && interactAction.WasPressedThisFrame();
@@ -52,6 +60,119 @@ namespace DeadSignal
             lookAction = playerActions.FindAction("Look", throwIfNotFound: true);
             interactAction = playerActions.FindAction("Interact", throwIfNotFound: true);
             pitch = Mathf.DeltaAngle(0f, viewCamera.transform.localEulerAngles.x);
+            CreateWakeScreen();
+            wakeAnimation = WakeUpAnimation.TryCreate(transform, viewCamera, controller);
+        }
+
+        private void CreateWakeScreen()
+        {
+            SetGameplayInputBlocked(true);
+            var root = new GameObject("WakeScreen", typeof(RectTransform), typeof(Canvas),
+                typeof(UnityEngine.UI.CanvasScaler), typeof(CanvasGroup));
+            var canvas = root.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = short.MaxValue;
+            var scaler = root.GetComponent<UnityEngine.UI.CanvasScaler>();
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            wakeScreen = root.GetComponent<CanvasGroup>();
+
+            var background = new GameObject("BlackBackground", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            background.transform.SetParent(root.transform, false);
+            var rect = (RectTransform)background.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            background.GetComponent<UnityEngine.UI.Image>().color = Color.black;
+
+            wakeFont = TMPro.TMP_FontAsset.CreateFontAsset(Resources.Load<Font>("WakeFont"));
+            var content = new GameObject("WakePrompt", typeof(RectTransform), typeof(CanvasGroup));
+            content.transform.SetParent(root.transform, false);
+            rect = (RectTransform)content.transform;
+            rect.sizeDelta = new Vector2(900f, 260f);
+            wakePrompt = content.GetComponent<CanvasGroup>();
+            wakePrompt.blocksRaycasts = false;
+
+            var ivory = new Color32(235, 233, 222, 255);
+            var accent = new Color32(135, 157, 151, 255);
+            CreateWakeText(content.transform, "Title", "ПРОСНУТЬСЯ", new Vector2(0f, 44f),
+                new Vector2(880f, 110f), 64f, 14f, ivory);
+            CreateWakeRule(content.transform, "LeftRule", new Vector2(-125f, -72f), new Vector2(112f, 1f), accent);
+            CreateWakeRule(content.transform, "RightRule", new Vector2(125f, -72f), new Vector2(112f, 1f), accent);
+            var key = new GameObject("Key", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            key.transform.SetParent(content.transform, false);
+            rect = (RectTransform)key.transform;
+            rect.anchoredPosition = new Vector2(0f, -72f);
+            rect.sizeDelta = new Vector2(64f, 64f);
+            key.GetComponent<UnityEngine.UI.Image>().color = new Color32(12, 16, 15, 255);
+            key.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
+            CreateWakeRule(key.transform, "Top", new Vector2(0f, 32f), new Vector2(64f, 1f), accent);
+            CreateWakeRule(key.transform, "Bottom", new Vector2(0f, -32f), new Vector2(64f, 1f), accent);
+            CreateWakeRule(key.transform, "Left", new Vector2(-32f, 0f), new Vector2(1f, 64f), accent);
+            CreateWakeRule(key.transform, "Right", new Vector2(32f, 0f), new Vector2(1f, 64f), accent);
+            CreateWakeText(key.transform, "KeyLabel", "E", Vector2.zero, new Vector2(64f, 64f), 32f, 0f, ivory);
+        }
+
+        private void CreateWakeText(Transform parent, string name, string text, Vector2 position,
+            Vector2 size, float fontSize, float spacing, Color color)
+        {
+            var label = new GameObject(name, typeof(RectTransform), typeof(TMPro.TextMeshProUGUI));
+            label.transform.SetParent(parent, false);
+            var rect = (RectTransform)label.transform;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            var caption = label.GetComponent<TMPro.TextMeshProUGUI>();
+            caption.font = wakeFont;
+            caption.text = text;
+            caption.fontSize = fontSize;
+            caption.characterSpacing = spacing;
+            caption.alignment = TMPro.TextAlignmentOptions.Center;
+            caption.color = color;
+            caption.raycastTarget = false;
+        }
+
+        private static void CreateWakeRule(Transform parent, string name, Vector2 position, Vector2 size, Color color)
+        {
+            var rule = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            rule.transform.SetParent(parent, false);
+            var rect = (RectTransform)rule.transform;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            var image = rule.GetComponent<UnityEngine.UI.Image>();
+            image.color = new Color(color.r, color.g, color.b, 0.45f);
+            image.raycastTarget = false;
+        }
+
+        private void UpdateWakeScreen()
+        {
+            if (!wakingUp)
+            {
+                wakeIdleTime += Time.unscaledDeltaTime;
+                wakePrompt.alpha = 0.8f + 0.2f * Mathf.Cos(wakeIdleTime * 1.5f);
+                if (!Application.isFocused || Keyboard.current?.eKey.wasPressedThisFrame != true)
+                    return;
+                wakingUp = true;
+                wakePrompt.alpha = 0f;
+            }
+
+            wakeElapsed += Time.unscaledDeltaTime;
+            wakeAnimation?.Evaluate(wakeElapsed);
+            wakeScreen.alpha = 1f - Mathf.SmoothStep(0f, 1f, wakeElapsed / WakeFadeDuration);
+            float duration = wakeAnimation != null ? WakeUpAnimation.Duration : WakeFadeDuration;
+            if (wakeElapsed < duration) return;
+
+            if (wakeAnimation != null)
+            {
+                wakeAnimation.Complete();
+                wakeAnimation = null;
+                pitch = 0f;
+                verticalSpeed = 0f;
+            }
+
+            Destroy(wakeScreen.gameObject);
+            wakeScreen = null;
+            SetGameplayInputBlocked(false);
         }
 
         private void OnEnable() => playerActions?.Enable();
@@ -70,6 +191,10 @@ namespace DeadSignal
 
         private void OnDestroy()
         {
+            if (wakeScreen != null)
+                Destroy(wakeScreen.gameObject);
+            if (wakeFont != null)
+                Destroy(wakeFont);
             if (runtimeActions != null)
                 Destroy(runtimeActions);
         }
@@ -82,6 +207,12 @@ namespace DeadSignal
 
         private void Update()
         {
+            if (wakeScreen != null)
+            {
+                UpdateWakeScreen();
+                return;
+            }
+
             bool capturedThisFrame = false;
             if (!gameplayInputBlocked && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 ReleaseCursor();

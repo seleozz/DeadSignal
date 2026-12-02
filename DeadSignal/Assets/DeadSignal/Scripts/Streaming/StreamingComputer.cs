@@ -7,6 +7,10 @@ namespace DeadSignal.Streaming
     [DisallowMultipleComponent]
     public sealed class StreamingComputer : MonoBehaviour
     {
+        private enum Screen { Closed, Locked, Unlocking, Desktop, Dashboard }
+
+        private const float UnlockDuration = 0.42f;
+
         [SerializeField] private StreamDashboardView dashboard;
         [SerializeField] private Camera previewCamera;
         [SerializeField] private AudioSource audioOutput;
@@ -17,9 +21,13 @@ namespace DeadSignal.Streaming
         private FirstPersonController operatorPlayer;
         private RenderTexture roomFeed;
         private bool hasPlayedAnonymousAlert;
+        private ComputerDesktopView desktop;
+        private Screen screen;
+        private int openedFrame;
+        private float unlockElapsed;
 
         public StreamSession Session => session;
-        public bool IsOpen => operatorPlayer != null;
+        public bool IsOpen => screen != Screen.Closed;
         public event Action ForestAccepted;
 
         private void Awake()
@@ -30,12 +38,41 @@ namespace DeadSignal.Streaming
             session.ForestAccepted += NotifyForestAccepted;
         }
 
-        private void Update() => session.Advance(Time.unscaledDeltaTime);
+        private void Update()
+        {
+            float delta = Time.unscaledDeltaTime;
+            session.Advance(delta);
+            if (screen != Screen.Unlocking) return;
+
+            unlockElapsed += delta;
+            if (unlockElapsed >= UnlockDuration)
+            {
+                screen = Screen.Desktop;
+                desktop.ShowDesktop();
+            }
+            else
+            {
+                desktop.SetUnlockProgress(unlockElapsed / UnlockDuration);
+            }
+        }
 
         private void LateUpdate()
         {
-            if (IsOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
-                Close();
+            if (!IsOpen || Time.frameCount == openedFrame) return;
+
+            var keyboard = Keyboard.current;
+            if (keyboard?.escapeKey.wasPressedThisFrame == true)
+            {
+                if (screen == Screen.Dashboard)
+                    ReturnToDesktop();
+                else
+                    Close();
+            }
+            else if (screen == Screen.Locked && (keyboard?.anyKey.wasPressedThisFrame == true ||
+                Gamepad.current?.buttonSouth.wasPressedThisFrame == true))
+            {
+                Unlock();
+            }
         }
 
         public void Open(FirstPersonController player)
@@ -43,6 +80,25 @@ namespace DeadSignal.Streaming
             if (IsOpen || player == null) return;
             operatorPlayer = player;
             operatorPlayer.SetGameplayInputBlocked(true);
+            openedFrame = Time.frameCount;
+            screen = Screen.Locked;
+            desktop ??= new ComputerDesktopView(transform, Unlock, OpenDashboard);
+            desktop.ShowLockScreen();
+        }
+
+        private void Unlock()
+        {
+            if (screen != Screen.Locked || Time.frameCount == openedFrame) return;
+            screen = Screen.Unlocking;
+            unlockElapsed = 0f;
+            desktop.BeginUnlock();
+        }
+
+        private void OpenDashboard()
+        {
+            if (screen != Screen.Desktop) return;
+            screen = Screen.Dashboard;
+            desktop.Hide();
             if (roomFeed == null)
             {
                 roomFeed = new RenderTexture(640, 360, 24) { name = "DeadSignal Room Feed" };
@@ -57,20 +113,37 @@ namespace DeadSignal.Streaming
         public void Close()
         {
             if (!IsOpen) return;
+            if (screen == Screen.Dashboard)
+                HideDashboard();
+            desktop.Hide();
+            screen = Screen.Closed;
+            if (operatorPlayer != null)
+                operatorPlayer.SetGameplayInputBlocked(false);
+            operatorPlayer = null;
+        }
+
+        internal void ReturnToDesktop()
+        {
+            if (screen != Screen.Dashboard) return;
+            HideDashboard();
+            screen = Screen.Desktop;
+            desktop.ShowDesktop();
+        }
+
+        private void HideDashboard()
+        {
             dashboard.Hide();
             previewCamera.enabled = false;
-            operatorPlayer.SetGameplayInputBlocked(false);
-            operatorPlayer = null;
         }
 
         private void Refresh()
         {
-            if (IsOpen) dashboard.Render(session);
+            if (screen == Screen.Dashboard) dashboard.Render(session);
         }
 
         private void OnDonation(StreamSession.Donation donation, bool isStoryEvent)
         {
-            if (!IsOpen) return;
+            if (screen != Screen.Dashboard) return;
             if (isStoryEvent)
                 PlayAnonymousAlertOnce();
             else if (session.AlertsEnabled && donationChime != null)
@@ -91,6 +164,7 @@ namespace DeadSignal.Streaming
 
         private void OnDestroy()
         {
+            desktop?.Dispose();
             session.Changed -= Refresh;
             session.DonationReceived -= OnDonation;
             session.ForestAccepted -= NotifyForestAccepted;
