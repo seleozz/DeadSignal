@@ -9,7 +9,8 @@ namespace DeadSignal.Streaming
         public const int AnonymousAmount = 300_000;
         public const string AnonymousMessage = "Езжай в лес. И что бы ни случилось, не выключай стрим.";
         public const int ForestIndex = 3;
-        public const float AuctionLength = 21f;
+        public const float AuctionLength = 60f;
+        private const float AnonymousDonationLeadSeconds = 10f;
 
         public enum AuctionState { Locked, Ready, Running, AwaitingAcknowledgement, Acknowledged }
 
@@ -54,19 +55,70 @@ namespace DeadSignal.Streaming
             new("lumen", "Кто-нибудь запишите клип, когда выберем место."),
             new("STATIC_91", "С этой камерой в комнате атмосферно."),
             new("moth", "Привет с ночной смены."),
-            new("Lera", "Секунду, возьму наушники."),
-            new("Alex", "Кто до конца досмотрит?"),
-            new("GhostHunter", "Посмотрим, что из этого выйдет.")
+            new("Kira_Night", "Чай налит, я готов к ночному рейду."),
+            new("Danya_404", "Онлайн прям летит сегодня!"),
+            new("Nocturne", "Только не больница, там в прошлый раз жутко было."),
+            new("Sova_MSK", "Всем привет из чата!"),
+            new("reanimator", "Ставлю на завод, там топовый вайб."),
+            new("Tanya_V", "О, успела до начала рулетки."),
+            new("k0smos", "Звук микрофона стал намного лучше."),
+            new("Belyi_Shum", "Давайте в шахту, давно не были."),
+            new("Nika_R", "Я за заброшенный лес, название интригует."),
+            new("Denchik_PRO", "Аукцион на минуту — это жёстко."),
+            new("velvet_fog", "Кто с телефона смотрит?"),
+            new("artem_k", "Накидывайте варианты, парни."),
+            new("Mila_S", "Удачи сегодня, береги себя там."),
+            new("Zmei_Gorynych", "Ждём эпичных ставок!"),
+            new("phantom_echo", "У меня мурашки уже от превью."),
+            new("Oleg_SPB", "Закинул бы, но карта пустая("),
+            new("linza", "Свет в комнате прям киношный."),
+            new("CyberCot", "Погнали, начинай уже!"),
+            new("Rina_Moon", "Привет всем полуночникам."),
+            new("stalker_77", "Главное фонарик запасной не забудь."),
+            new("fantomka", "Смотрю на фоне, пока делаю курсач."),
+            new("Gleb_Z", "Шахта или завод — вот в чём вопрос."),
+            new("alisa_wonder", "Интересно, кто сегодня затащит аук.")
+        };
+
+        private static readonly ChatLine[] PostAnonymousChat =
+        {
+            new("Kira_Night", "ЧТО?! 300 ТЫСЯЧ?!"),
+            new("Danya_404", "ЭТО ВООБЩЕ РЕАЛЬНО?!"),
+            new("Nocturne", "Ник Anonymous... мне не по себе."),
+            new("Sova_MSK", "Перечитайте сообщение доната..."),
+            new("Nika_R", "Лес победил без шансов!"),
+            new("stalker_77", "Бро, может не надо в этот лес?"),
+            new("velvet_fog", "Чат в шоке, онлайн растёт!"),
+            new("CyberCot", "Я это заскринил, жесть.")
         };
 
         private static readonly Bid[] ScheduledBids =
         {
-            new(1.0f, 0, "GhostHunter", 1_500), new(3.0f, 2, "Vika", 2_500),
-            new(5.2f, 1, "Sidequest", 3_800), new(7.5f, 0, "Max228", 7_500),
-            new(9.4f, 3, "moth", 4_000), new(11.9f, 2, "lumen", 9_000),
-            new(14.1f, 1, "Lera", 8_000), new(16.7f, 2, "GhostHunter", 14_500),
-            new(18.9f, 0, "Max228", 16_000)
+            new(2.0f, 0, "GhostHunter", 1_500),
+            new(6.5f, 2, "Vika", 2_500),
+            new(11.0f, 1, "Sidequest", 3_800),
+            new(16.5f, 0, "Max228", 7_500),
+            new(21.0f, 3, "moth", 4_000),
+            new(26.0f, 2, "lumen", 9_000),
+            new(31.5f, 1, "Lera", 8_000),
+            new(37.0f, 2, "reanimator", 14_500),
+            new(42.5f, 0, "Zmei_Gorynych", 16_000),
+            new(47.0f, 1, "Belyi_Shum", 19_500),
+            // Ставки ПОСЛЕ 300к от Anonymous (50-я секунда) только на другие варианты, лес остаётся на 304 000 (4 000 + 300 000)
+            new(53.0f, 2, "CyberCot", 21_000),
+            new(57.0f, 0, "Danya_404", 24_000)
         };
+
+        private static readonly Donation[] ExtraOrdinaryDonations =
+        {
+            new("Lera", 600, "Держись там, в эфире круто."),
+            new("Max228", 1_200, "За ночной вайб!"),
+            new("Nocturne", 450, "Не пропадай потом."),
+            new("phantom_echo", 700, "Фонарик бери ярче."),
+            new("Rina_Moon", 900, "Удачи на выезде!")
+        };
+
+        private static readonly float[] ExtraOrdinaryDonationTimes = { 44f, 62f, 82f, 105f, 130f };
 
         private readonly List<ChatLine> chat = new();
         private readonly List<Donation> donations = new();
@@ -74,12 +126,14 @@ namespace DeadSignal.Streaming
         private readonly string[] bidders = new string[Destinations.Count];
         private float liveElapsed;
         private float auctionElapsed;
-        private float nextChatAt = 0.8f;
+        private float nextChatAt = 0.5f;
         private int chatIndex;
+        private int postAnonChatIndex;
         private int bidIndex;
         private int ordinaryDonations;
         private bool manualAuction;
         private bool pendingAnonymousBid;
+        private bool anonymousDonationSentInAuction;
 
         public event Action Changed;
         public event Action<Donation, bool> DonationReceived;
@@ -90,7 +144,22 @@ namespace DeadSignal.Streaming
         public string Title { get; private set; } = DefaultTitle;
         public AuctionState Auction { get; private set; }
         public int LiveSeconds => (int)liveElapsed;
-        public int Viewers => !IsLive ? 0 : 38 + LiveSeconds * 5 + LiveSeconds / 3 * 7;
+        public int Viewers
+        {
+            get
+            {
+                if (!IsLive) return 0;
+                // Быстрый взлёт от 0 до ~1520 за первые 8 секунд, затем уверенный плавный рост (~12-15 зрителей/сек)
+                if (liveElapsed <= 8f)
+                {
+                    float t = liveElapsed / 8f;
+                    float eased = 1f - (1f - t) * (1f - t);
+                    return (int)Math.Round(1520f * eased);
+                }
+                int afterBurst = (int)(liveElapsed - 8f);
+                return 1520 + afterBurst * 13 + (afterBurst / 3) * 4 - (afterBurst / 5) * 2;
+            }
+        }
         public int AuctionSecondsRemaining => Math.Max(0, (int)Math.Ceiling(AuctionLength - auctionElapsed));
         public int WinningDestination { get; private set; } = -1;
         public int ChatRevision { get; private set; }
@@ -126,7 +195,7 @@ namespace DeadSignal.Streaming
             if (IsLive) return false;
             IsLive = true;
             liveElapsed = 0;
-            nextChatAt = .8f;
+            nextChatAt = 0.5f;
             chatIndex = ordinaryDonations = 0;
             if (!manualAuction || Auction == AuctionState.Locked) Auction = AuctionState.Ready;
             AddChat("SYSTEM", "Чат подключён.");
@@ -141,7 +210,9 @@ namespace DeadSignal.Streaming
             Array.Clear(bids, 0, bids.Length);
             Array.Clear(bidders, 0, bidders.Length);
             bidIndex = 0;
+            postAnonChatIndex = 0;
             auctionElapsed = 0;
+            anonymousDonationSentInAuction = false;
             WinningDestination = -1;
             Auction = AuctionState.Running;
             AddChat("SYSTEM", "Ставки открыты. Выберите место.");
@@ -159,6 +230,7 @@ namespace DeadSignal.Streaming
             }
             if (bids[ForestIndex] >= AnonymousAmount) return;
             pendingAnonymousBid = false;
+            anonymousDonationSentInAuction = true;
             bids[ForestIndex] += AnonymousAmount;
             bidders[ForestIndex] = "Anonymous";
             AcceptDonation(new Donation("Anonymous", AnonymousAmount, AnonymousMessage), true);
@@ -169,7 +241,7 @@ namespace DeadSignal.Streaming
         public bool FinishAuction()
         {
             if (Auction != AuctionState.Running) return false;
-            if (!manualAuction) TriggerAnonymousDonation();
+            if (!anonymousDonationSentInAuction) TriggerAnonymousDonation();
             WinningDestination = 0;
             for (int i = 1; i < bids.Length; i++)
                 if (bids[i] > bids[WinningDestination]) WinningDestination = i;
@@ -192,6 +264,7 @@ namespace DeadSignal.Streaming
         public void Advance(float seconds)
         {
             if (!IsLive || seconds <= 0f) return;
+            int previousViewers = Viewers;
             int previousSecond = LiveSeconds;
             int previousAuctionSecond = AuctionSecondsRemaining;
             int previousRevision = ChatRevision;
@@ -201,22 +274,45 @@ namespace DeadSignal.Streaming
 
             while (nextChatAt <= liveElapsed)
             {
-                ChatLine line = Audience[chatIndex % Audience.Length];
-                AddChat(line.Name, line.Message);
-                chatIndex++;
-                nextChatAt += !IsAuctionFinished && chatIndex <= 4 ? 1.65f : 2.8f + chatIndex % 3 * 0.8f;
+                if (anonymousDonationSentInAuction && postAnonChatIndex < PostAnonymousChat.Length)
+                {
+                    ChatLine reaction = PostAnonymousChat[postAnonChatIndex++];
+                    AddChat(reaction.Name, reaction.Message);
+                    nextChatAt += 1.25f;
+                }
+                else
+                {
+                    ChatLine line = Audience[chatIndex % Audience.Length];
+                    AddChat(line.Name, line.Message);
+                    chatIndex++;
+                    nextChatAt += !IsAuctionFinished && chatIndex <= 6 ? 1.35f : 2.1f + (chatIndex % 3) * 0.6f;
+                }
             }
 
             bool donationChanged = false;
-            if (ordinaryDonations == 0 && liveElapsed >= 6f)
+            if (ordinaryDonations == 0 && liveElapsed >= 5f)
             {
                 AcceptDonation(new Donation("Vika", 350, "На кофе в дорогу."), false);
                 ordinaryDonations++;
                 donationChanged = true;
             }
-            if (ordinaryDonations == 1 && liveElapsed >= 14f)
+            if (ordinaryDonations == 1 && liveElapsed >= 12f)
             {
                 AcceptDonation(new Donation("Sidequest", 850, "Привет с ночной смены."), false);
+                ordinaryDonations++;
+                donationChanged = true;
+            }
+            if (ordinaryDonations == 2 && liveElapsed >= 28f)
+            {
+                AcceptDonation(new Donation("Sova_MSK", 500, "На батарейки для фонаря!"), false);
+                ordinaryDonations++;
+                donationChanged = true;
+            }
+            int extraIndex = ordinaryDonations - 3;
+            if (extraIndex >= 0 && extraIndex < ExtraOrdinaryDonations.Length &&
+                liveElapsed >= ExtraOrdinaryDonationTimes[extraIndex])
+            {
+                AcceptDonation(ExtraOrdinaryDonations[extraIndex], false);
                 ordinaryDonations++;
                 donationChanged = true;
             }
@@ -241,13 +337,19 @@ namespace DeadSignal.Streaming
                     }
                 }
 
+                if (!anonymousDonationSentInAuction && auctionElapsed >= AuctionLength - AnonymousDonationLeadSeconds)
+                {
+                    TriggerAnonymousDonation();
+                    donationChanged = true;
+                }
+
                 if (auctionElapsed >= AuctionLength)
                 {
                     FinishAuction();
                 }
             }
 
-            if (previousSecond != LiveSeconds || previousAuctionSecond != AuctionSecondsRemaining ||
+            if (previousViewers != Viewers || previousSecond != LiveSeconds || previousAuctionSecond != AuctionSecondsRemaining ||
                 previousRevision != ChatRevision || previousBidIndex != bidIndex || previousAuction != Auction || donationChanged)
                 Changed?.Invoke();
         }
@@ -263,7 +365,8 @@ namespace DeadSignal.Streaming
 
         private void AcceptDonation(Donation donation, bool isStoryEvent)
         {
-            if (donations.Count == (manualAuction ? 40 : 3)) donations.RemoveAt(0);
+            // Храним до 6 последних донатов (в обычном режиме), чтобы лента не выглядела пустой
+            if (donations.Count == (manualAuction ? 40 : 6)) donations.RemoveAt(0);
             donations.Add(donation);
             DonationReceived?.Invoke(donation, isStoryEvent);
         }

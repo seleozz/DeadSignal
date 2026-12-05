@@ -343,8 +343,10 @@ namespace DeadSignal.Streaming
         {
             if (computer.Session.AlertsEnabled)
             {
+                bool auctionActive = computer.Session.Auction == StreamSession.AuctionState.Running;
+                string alertTitle = auctionActive ? "Донат на аукцион" : "Донат";
                 computer.Sound(Skin.donation, story ? .9f : .55f);
-                Notify("Донат на аукцион", $"{StreamDisplayName(donation.Donor)} · {Rub(donation.Amount)}",
+                Notify(alertTitle, $"{StreamDisplayName(donation.Donor)} · {Rub(donation.Amount)}",
                     App.Auction, story ? 8 : 3.5f, story ? 3 : 0, sound: false);
             }
             RenderAuctionLog();

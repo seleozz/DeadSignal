@@ -12,6 +12,8 @@ namespace DeadSignal
         [SerializeField, Min(0.1f)] private float walkSpeed = 2.8f;
         [SerializeField, Min(0.01f)] private float mouseSensitivity = 0.095f;
         [SerializeField, Min(1f)] private float stickLookSpeed = 140f;
+        [SerializeField] private string wakeThoughtText = "Проснулся... пора бы и стрим подрубить.";
+        [SerializeField, Min(0.5f)] private float wakeThoughtDuration = 4.5f;
 
         private CharacterController controller;
         private InputActionAsset runtimeActions;
@@ -25,14 +27,29 @@ namespace DeadSignal
         private CanvasGroup wakeScreen;
         private CanvasGroup wakePrompt;
         private TMPro.TMP_FontAsset wakeFont;
+        private bool ownsWakeFont;
         private float wakeIdleTime;
         private bool wakingUp;
         private float wakeElapsed;
         private WakeUpAnimation wakeAnimation;
+        private PlayerThoughtHud thoughtHud;
+        private bool thoughtShown;
         private const float WakeFadeDuration = 1.2f;
 
         public bool HasGameplayFocus => !gameplayInputBlocked && Application.isFocused && Cursor.lockState == CursorLockMode.Locked;
         public bool InteractPressed => HasGameplayFocus && interactAction != null && interactAction.WasPressedThisFrame();
+
+        public void ShowThought(string text, float? duration = null)
+        {
+            EnsureThoughtHud();
+            thoughtHud.Show(text, duration);
+        }
+
+        public void ShowThoughtSequence(string[] lines, float? durationPerLine = null)
+        {
+            EnsureThoughtHud();
+            thoughtHud.ShowSequence(lines, durationPerLine);
+        }
 
         public void SetGameplayInputBlocked(bool blocked)
         {
@@ -60,8 +77,36 @@ namespace DeadSignal
             lookAction = playerActions.FindAction("Look", throwIfNotFound: true);
             interactAction = playerActions.FindAction("Interact", throwIfNotFound: true);
             pitch = Mathf.DeltaAngle(0f, viewCamera.transform.localEulerAngles.x);
+            ResolveWakeFont();
             CreateWakeScreen();
+            EnsureThoughtHud();
             wakeAnimation = WakeUpAnimation.TryCreate(transform, viewCamera, controller);
+        }
+
+        private void ResolveWakeFont()
+        {
+            if (wakeFont != null) return;
+            var tmpFont = Resources.Load<TMPro.TMP_FontAsset>("WakeFont");
+            if (tmpFont != null)
+            {
+                wakeFont = tmpFont;
+                ownsWakeFont = false;
+                return;
+            }
+
+            var trueTypeFont = Resources.Load<Font>("WakeFont");
+            if (trueTypeFont != null)
+            {
+                wakeFont = TMPro.TMP_FontAsset.CreateFontAsset(trueTypeFont);
+                ownsWakeFont = true;
+            }
+        }
+
+        private void EnsureThoughtHud()
+        {
+            if (thoughtHud != null) return;
+            ResolveWakeFont();
+            thoughtHud = new PlayerThoughtHud("PlayerThoughtHud", short.MaxValue - 10, wakeFont);
         }
 
         private void CreateWakeScreen()
@@ -86,7 +131,6 @@ namespace DeadSignal
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             background.GetComponent<UnityEngine.UI.Image>().color = Color.black;
 
-            wakeFont = TMPro.TMP_FontAsset.CreateFontAsset(Resources.Load<Font>("WakeFont"));
             var content = new GameObject("WakePrompt", typeof(RectTransform), typeof(CanvasGroup));
             content.transform.SetParent(root.transform, false);
             rect = (RectTransform)content.transform;
@@ -114,6 +158,13 @@ namespace DeadSignal
             CreateWakeText(key.transform, "KeyLabel", "E", Vector2.zero, new Vector2(64f, 64f), 32f, 0f, ivory);
         }
 
+        private void StartWakeThought()
+        {
+            if (thoughtHud == null || thoughtShown || string.IsNullOrWhiteSpace(wakeThoughtText)) return;
+            thoughtShown = true;
+            thoughtHud.Show(wakeThoughtText, wakeThoughtDuration);
+        }
+
         private void CreateWakeText(Transform parent, string name, string text, Vector2 position,
             Vector2 size, float fontSize, float spacing, Color color)
         {
@@ -123,7 +174,8 @@ namespace DeadSignal
             rect.anchoredPosition = position;
             rect.sizeDelta = size;
             var caption = label.GetComponent<TMPro.TextMeshProUGUI>();
-            caption.font = wakeFont;
+            if (wakeFont != null)
+                caption.font = wakeFont;
             caption.text = text;
             caption.fontSize = fontSize;
             caption.characterSpacing = spacing;
@@ -154,6 +206,7 @@ namespace DeadSignal
                     return;
                 wakingUp = true;
                 wakePrompt.alpha = 0f;
+                StartWakeThought();
             }
 
             wakeElapsed += Time.unscaledDeltaTime;
@@ -193,7 +246,9 @@ namespace DeadSignal
         {
             if (wakeScreen != null)
                 Destroy(wakeScreen.gameObject);
-            if (wakeFont != null)
+            thoughtHud?.Dispose();
+            thoughtHud = null;
+            if (ownsWakeFont && wakeFont != null)
                 Destroy(wakeFont);
             if (runtimeActions != null)
                 Destroy(runtimeActions);
@@ -207,6 +262,8 @@ namespace DeadSignal
 
         private void Update()
         {
+            thoughtHud?.Update(Time.unscaledDeltaTime);
+
             if (wakeScreen != null)
             {
                 UpdateWakeScreen();

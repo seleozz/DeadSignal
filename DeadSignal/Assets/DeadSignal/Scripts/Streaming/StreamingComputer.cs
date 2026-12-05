@@ -16,11 +16,21 @@ namespace DeadSignal.Streaming
         [SerializeField] private AudioSource audioOutput;
         [SerializeField] private AudioClip donationChime;
         [SerializeField] private AudioClip anonymousAlert;
+        [SerializeField] private string deskThoughtText = "Мой любимый комп...";
+        [SerializeField] private string[] auctionFinishedThoughts =
+        {
+            "Спасибо всем за стрим...",
+            "Тогда я офаю.",
+            "Увидимся уже в заброшенном лесу."
+        };
+        [SerializeField, Min(0.5f)] private float thoughtLineDuration = 2.8f;
 
         private readonly StreamSession session = new();
         private FirstPersonController operatorPlayer;
         private RenderTexture roomFeed;
         private bool hasPlayedAnonymousAlert;
+        private bool hasShownDeskThought;
+        private bool hasShownAuctionFinishedThoughts;
         private ComputerDesktopView desktop;
         private Screen screen;
         private int openedFrame;
@@ -42,6 +52,8 @@ namespace DeadSignal.Streaming
         {
             float delta = Time.unscaledDeltaTime;
             session.Advance(delta);
+            CheckAuctionFinishedThoughts();
+
             if (screen != Screen.Unlocking) return;
 
             unlockElapsed += delta;
@@ -80,10 +92,29 @@ namespace DeadSignal.Streaming
             if (IsOpen || player == null) return;
             operatorPlayer = player;
             operatorPlayer.SetGameplayInputBlocked(true);
+            if (!hasShownDeskThought && !string.IsNullOrWhiteSpace(deskThoughtText))
+            {
+                hasShownDeskThought = true;
+                operatorPlayer.ShowThought(deskThoughtText, thoughtLineDuration);
+            }
             openedFrame = Time.frameCount;
             screen = Screen.Locked;
             desktop ??= new ComputerDesktopView(transform, Unlock, OpenDashboard);
             desktop.ShowLockScreen();
+        }
+
+        private void CheckAuctionFinishedThoughts()
+        {
+            if (hasShownAuctionFinishedThoughts) return;
+            bool finished = session.Auction == StreamSession.AuctionState.AwaitingAcknowledgement ||
+                session.Auction == StreamSession.AuctionState.Acknowledged;
+            if (!finished) return;
+
+            hasShownAuctionFinishedThoughts = true;
+            if (operatorPlayer != null && auctionFinishedThoughts != null && auctionFinishedThoughts.Length > 0)
+            {
+                operatorPlayer.ShowThoughtSequence(auctionFinishedThoughts, thoughtLineDuration);
+            }
         }
 
         private void Unlock()
