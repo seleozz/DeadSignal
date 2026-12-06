@@ -17,6 +17,21 @@ namespace DeadSignal
         [Tooltip("Чёрный экран «ПРОСНУТЬСЯ [E]» при старте. В лесу выключен.")]
         [SerializeField] private bool showWakeScreen = true;
 
+        [Header("Бег и стамина")]
+        [SerializeField] private bool allowSprint = true;
+        [SerializeField, Min(0.1f)] private float sprintSpeed = 5.4f;
+        [Tooltip("Сколько секунд можно бежать с полной стаминой.")]
+        [SerializeField, Min(0.5f)] private float staminaDuration = 6f;
+        [Tooltip("За сколько секунд стамина восстанавливается с нуля до полной.")]
+        [SerializeField, Min(0.5f)] private float staminaRecoveryTime = 5f;
+        [Tooltip("Пауза после бега, прежде чем стамина начнёт восстанавливаться.")]
+        [SerializeField, Min(0f)] private float staminaRecoveryDelay = 1.1f;
+        [Tooltip("Если стамина кончилась — бежать снова можно только после восстановления до этой доли.")]
+        [SerializeField, Range(0.05f, 1f)] private float exhaustedRecoverThreshold = 0.35f;
+        [Tooltip("Множитель скорости шага, пока герой выдохся.")]
+        [SerializeField, Range(0.3f, 1f)] private float exhaustedWalkMultiplier = 0.75f;
+        [SerializeField, Min(0f)] private float sprintFovBoost = 6f;
+
         private CharacterController controller;
         private InputActionAsset runtimeActions;
         private InputActionMap playerActions;
@@ -37,6 +52,19 @@ namespace DeadSignal
         private PlayerThoughtHud thoughtHud;
         private bool thoughtShown;
         private const float WakeFadeDuration = 1.2f;
+
+        private InputAction sprintAction;
+        private float stamina = 1f;
+        private float staminaRecoveryTimer;
+        private bool exhausted;
+        private bool sprinting;
+        private float baseFov;
+        private PlayerStaminaHud staminaHud;
+
+        /// <summary>Стамина 0..1.</summary>
+        public float Stamina => stamina;
+        public bool IsSprinting => sprinting;
+        public bool IsExhausted => exhausted;
 
         public bool HasGameplayFocus => !gameplayInputBlocked && Application.isFocused && Cursor.lockState == CursorLockMode.Locked;
         public bool InteractPressed => HasGameplayFocus && interactAction != null && interactAction.WasPressedThisFrame();
@@ -78,9 +106,13 @@ namespace DeadSignal
             moveAction = playerActions.FindAction("Move", throwIfNotFound: true);
             lookAction = playerActions.FindAction("Look", throwIfNotFound: true);
             interactAction = playerActions.FindAction("Interact", throwIfNotFound: true);
+            sprintAction = playerActions.FindAction("Sprint", throwIfNotFound: false);
             pitch = Mathf.DeltaAngle(0f, viewCamera.transform.localEulerAngles.x);
+            baseFov = viewCamera.fieldOfView;
             ResolveWakeFont();
             EnsureThoughtHud();
+            if (allowSprint)
+                staminaHud = new PlayerStaminaHud();
             if (!showWakeScreen) return;
             CreateWakeScreen();
             wakeAnimation = WakeUpAnimation.TryCreate(transform, viewCamera, controller);
@@ -253,6 +285,8 @@ namespace DeadSignal
                 Destroy(wakeScreen.gameObject);
             thoughtHud?.Dispose();
             thoughtHud = null;
+            staminaHud?.Dispose();
+            staminaHud = null;
             if (ownsWakeFont && wakeFont != null)
                 Destroy(wakeFont);
             if (runtimeActions != null)
@@ -292,13 +326,54 @@ namespace DeadSignal
                 movement = Vector2.ClampMagnitude(moveAction.ReadValue<Vector2>(), 1f);
             }
 
+            bool wantsSprint = allowSprint && HasGameplayFocus && movement.y > 0.1f && IsSprintHeld();
+            sprinting = wantsSprint && !exhausted && stamina > 0f;
+            UpdateStamina(Time.deltaTime);
+            float speed = sprinting ? sprintSpeed : exhausted ? walkSpeed * exhaustedWalkMultiplier : walkSpeed;
+
             Vector3 planar = transform.right * movement.x + transform.forward * movement.y;
             if (controller.isGrounded && verticalSpeed < 0f)
                 verticalSpeed = -2f;
             else
                 verticalSpeed += Physics.gravity.y * Time.deltaTime;
 
-            controller.Move((planar * walkSpeed + Vector3.up * verticalSpeed) * Time.deltaTime);
+            controller.Move((planar * speed + Vector3.up * verticalSpeed) * Time.deltaTime);
+
+            float targetFov = baseFov + (sprinting ? sprintFovBoost : 0f);
+            viewCamera.fieldOfView = Mathf.MoveTowards(viewCamera.fieldOfView, targetFov, 30f * Time.deltaTime);
+        }
+
+        private bool IsSprintHeld() => sprintAction != null
+            ? sprintAction.IsPressed()
+            : Keyboard.current?.leftShiftKey.isPressed == true;
+
+        private void UpdateStamina(float deltaTime)
+        {
+            if (!allowSprint) return;
+            if (sprinting)
+            {
+                stamina -= deltaTime / staminaDuration;
+                staminaRecoveryTimer = staminaRecoveryDelay;
+                if (stamina <= 0f)
+                {
+                    stamina = 0f;
+                    exhausted = true;
+                    sprinting = false;
+                    staminaRecoveryTimer = staminaRecoveryDelay * 1.5f;
+                }
+            }
+            else if (staminaRecoveryTimer > 0f)
+            {
+                staminaRecoveryTimer -= deltaTime;
+            }
+            else
+            {
+                stamina = Mathf.Min(1f, stamina + deltaTime / staminaRecoveryTime);
+                if (exhausted && stamina >= exhaustedRecoverThreshold)
+                    exhausted = false;
+            }
+
+            staminaHud?.Update(stamina, exhausted, Time.unscaledDeltaTime);
         }
 
         private void RotateView()

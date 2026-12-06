@@ -138,6 +138,8 @@ namespace DeadSignal.Streaming
         public event Action Changed;
         public event Action<Donation, bool> DonationReceived;
         public event Action ForestAccepted;
+        /// <summary>Срабатывает, когда в любой сессии подтвердили лес (запускает переход в сцену леса).</summary>
+        public static event Action AnyForestAccepted;
 
         public bool IsLive { get; private set; }
         public bool AlertsEnabled { get; private set; } = true;
@@ -258,6 +260,7 @@ namespace DeadSignal.Streaming
             AddChat("SYSTEM", "Место выбрано: " + Destinations[ForestIndex] + ".");
             Changed?.Invoke();
             ForestAccepted?.Invoke();
+            AnyForestAccepted?.Invoke();
             return true;
         }
 

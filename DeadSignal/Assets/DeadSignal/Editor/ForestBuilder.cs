@@ -43,7 +43,8 @@ namespace DeadSignal.Editor
         private const float PathClearance = 3.2f;
         private const float ClearingRadius = 10f;
 
-        private static readonly Color FogColor = Hex("#56605B");
+        private static readonly Color FogColor = Hex("#0B0F16");
+        private const string RoomScenePath = Root + "/Scenes/StreamerRoom.unity";
 
         private readonly InputActionAsset input;
         private readonly System.Random rng = new System.Random(1337);
@@ -89,7 +90,24 @@ namespace DeadSignal.Editor
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
                 throw new InvalidOperationException("Unable to save " + ScenePath);
             AssetDatabase.SaveAssets();
+            EnsureBuildScenes();
             Debug.Log("[ForestBuilder] Лес собран: " + ScenePath);
+        }
+
+        /// <summary>Комната стримера — первая сцена, лес — вторая (нужно для перехода между сценами).</summary>
+        [MenuItem("DeadSignal/Add Scenes To Build (Room → Forest)")]
+        public static void EnsureBuildScenes()
+        {
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            void Place(string scenePath, int index)
+            {
+                scenes.RemoveAll(item => item.path == scenePath);
+                if (Load<SceneAsset>(scenePath) != null)
+                    scenes.Insert(Mathf.Min(index, scenes.Count), new EditorBuildSettingsScene(scenePath, true));
+            }
+            Place(RoomScenePath, 0);
+            Place(ScenePath, 1);
+            EditorBuildSettings.scenes = scenes.ToArray();
         }
 
         private void Run(Scene scene)
@@ -131,7 +149,8 @@ namespace DeadSignal.Editor
             Scatter(Group("Fallen Logs", generated), new List<GameObject> { log }, 4f, half, 3f, 0.8f, 1.4f, 0f, 0f, 30, randomTilt: false);
 
             BuildBoundary(Group("Boundary", generated));
-            SetupLighting();
+            EditorUtility.DisplayProgressBar("DeadSignal", "Ночное небо...", 0.92f);
+            SetupLighting(generated);
             BuildPlayer(spawn, World(path[3]) - spawn);
         }
 
@@ -784,32 +803,149 @@ namespace DeadSignal.Editor
             }
         }
 
-        private static void SetupLighting()
+        // Ночь: тусклая луна, тёмное небо со звёздами, туман то редеет, то накатывает (ForestAtmosphere).
+        private static void SetupLighting(Transform generated)
         {
-            Light sun = null;
+            Light moon = null;
             foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include))
-                if (light.type == LightType.Directional) { sun = light; break; }
-            if (sun == null)
+                if (light.type == LightType.Directional) { moon = light; break; }
+            if (moon == null)
             {
-                sun = new GameObject("Directional Light").AddComponent<Light>();
-                sun.type = LightType.Directional;
+                moon = new GameObject("Directional Light").AddComponent<Light>();
+                moon.type = LightType.Directional;
             }
-            sun.transform.rotation = Quaternion.Euler(32f, -40f, 0f);
-            sun.color = Hex("#C8D2D4");
-            sun.intensity = 0.85f;
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.75f;
+            moon.name = "Moonlight";
+            moon.transform.rotation = Quaternion.Euler(38f, -140f, 0f);
+            moon.color = Hex("#7E93B8");
+            moon.intensity = 0.2f;
+            moon.shadows = LightShadows.Soft;
+            moon.shadowStrength = 0.6f;
 
-            RenderSettings.sun = sun;
-            RenderSettings.skybox = null;
+            RenderSettings.sun = moon;
+            RenderSettings.skybox = NightSkyMaterial(-moon.transform.forward);
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Hex("#5A6668");
-            RenderSettings.ambientEquatorColor = Hex("#3C4541");
-            RenderSettings.ambientGroundColor = Hex("#1D211B");
+            RenderSettings.ambientSkyColor = Hex("#18202C");
+            RenderSettings.ambientEquatorColor = Hex("#0E131A");
+            RenderSettings.ambientGroundColor = Hex("#060707");
+            RenderSettings.ambientIntensity = 1f;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = null;
+            RenderSettings.reflectionIntensity = 0.15f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.024f;
+            RenderSettings.fogDensity = 0.022f;
             RenderSettings.fogColor = FogColor;
+
+            var atmosphere = new SerializedObject(generated.gameObject.AddComponent<ForestAtmosphere>());
+            atmosphere.FindProperty("fogColor").colorValue = FogColor;
+            atmosphere.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Генерирует панораму ночного неба (градиент + звёзды + облака + луна) и материал скайбокса.</summary>
+        private static Material NightSkyMaterial(Vector3 moonDirection)
+        {
+            const int width = 2048, height = 1024;
+            Color zenith = Hex("#020308"), upper = Hex("#060A12"), horizon = FogColor;
+            Color moonColor = Hex("#D6DEEA");
+            moonDirection.Normalize();
+            const float moonRadius = 1.3f * Mathf.Deg2Rad;
+            var random = new System.Random(4242);
+            var pixels = new Color[width * height];
+
+            for (int py = 0; py < height; py++)
+            {
+                // Совпадает с маппингом Skybox/Panoramic (latitude-longitude).
+                float v = (py + 0.5f) / height;
+                float latitude = (1f - v) * Mathf.PI;
+                float dy = Mathf.Cos(latitude), ring = Mathf.Sin(latitude);
+                for (int px = 0; px < width; px++)
+                {
+                    float u = (px + 0.5f) / width;
+                    float longitude = (0.5f - u) * 2f * Mathf.PI;
+                    var dir = new Vector3(ring * Mathf.Cos(longitude), dy, ring * Mathf.Sin(longitude));
+
+                    float up = Mathf.Clamp01(dir.y);
+                    Color c = up < 0.25f ? Color.Lerp(horizon, upper, up / 0.25f) : Color.Lerp(upper, zenith, (up - 0.25f) / 0.75f);
+
+                    // Облака: мягкие тёмно-серые полосы, приглушают звёзды.
+                    float clouds = 0f;
+                    if (dir.y > -0.05f)
+                    {
+                        Vector2 p = new Vector2(dir.x, dir.z) / (dir.y + 0.35f);
+                        clouds = Mathf.PerlinNoise(p.x * 1.6f + 20f, p.y * 1.6f + 7f) * 0.65f + Mathf.PerlinNoise(p.x * 4.5f, p.y * 4.5f) * 0.35f;
+                        clouds = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 0.8f, clouds));
+                    }
+
+                    float stars = Stars(dir) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.3f, dir.y)) * (1f - clouds * 0.9f);
+                    c += new Color(0.78f, 0.83f, 0.95f) * stars;
+
+                    float angle = Mathf.Acos(Mathf.Clamp(Vector3.Dot(dir, moonDirection), -1f, 1f));
+                    float glow = Mathf.Exp(-angle * angle / (0.02f * 0.02f)) * 0.22f + Mathf.Exp(-angle / 0.25f) * 0.05f;
+                    c += new Color(0.45f, 0.52f, 0.66f) * glow;
+                    c = Color.Lerp(c, Hex("#141A24") + new Color(0.06f, 0.07f, 0.09f) * glow * 4f, clouds * 0.55f * Mathf.Clamp01(dir.y * 4f));
+                    if (angle < moonRadius)
+                    {
+                        float edge = Mathf.SmoothStep(0f, 1f, (moonRadius - angle) / (moonRadius * 0.12f));
+                        float craters = 0.82f + 0.18f * Mathf.PerlinNoise(dir.x * 900f, dir.z * 900f + dir.y * 300f);
+                        c = Color.Lerp(c, moonColor * craters, edge * (1f - clouds * 0.5f));
+                    }
+
+                    // Лёгкий дизеринг против полос в тёмном градиенте.
+                    float dither = ((float)random.NextDouble() - 0.5f) / 255f;
+                    pixels[py * width + px] = new Color(c.r + dither, c.g + dither, c.b + dither, 1f);
+                }
+            }
+
+            var texture = new Texture2D(width, height, TextureFormat.RGB24, false);
+            texture.SetPixels(pixels);
+            texture.Apply();
+            string texturePath = GeneratedPath + "/Textures/ForestNightSky.png";
+            File.WriteAllBytes(Path.GetFullPath(texturePath), texture.EncodeToPNG());
+            Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(texturePath, ImportAssetOptions.ForceUpdate);
+            if (AssetImporter.GetAtPath(texturePath) is TextureImporter importer)
+            {
+                importer.mipmapEnabled = false;
+                importer.wrapModeU = TextureWrapMode.Repeat;
+                importer.wrapModeV = TextureWrapMode.Clamp;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.maxTextureSize = 2048;
+                importer.SaveAndReimport();
+            }
+
+            Shader shader = Shader.Find("Skybox/Panoramic");
+            string materialPath = GeneratedPath + "/Materials/ForestNightSky.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, materialPath);
+            }
+            material.shader = shader;
+            material.SetTexture("_MainTex", Load<Texture2D>(texturePath));
+            material.SetFloat("_Exposure", 1f);
+            material.SetFloat("_Mapping", 1f);
+            material.SetFloat("_ImageType", 0f);
+            material.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f, 1f));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>Звёзды по 3D-сетке направлений — круглые в любой проекции.</summary>
+        private static float Stars(Vector3 dir)
+        {
+            const float scale = 260f;
+            Vector3 p = dir * scale;
+            int cx = Mathf.FloorToInt(p.x), cy = Mathf.FloorToInt(p.y), cz = Mathf.FloorToInt(p.z);
+            uint h = (uint)(cx * 73856093 ^ cy * 19349663 ^ cz * 83492791);
+            h = (h ^ (h >> 13)) * 1274126177u;
+            float chance = (h & 0xFFFF) / 65535f;
+            if (chance > 0.03f) return 0f;
+            float ox = ((h >> 16) & 0xFF) / 255f, oz = ((h >> 24) & 0xFF) / 255f;
+            var star = new Vector3(cx + 0.2f + ox * 0.6f, cy + 0.5f, cz + 0.2f + oz * 0.6f);
+            float d = (p - star).magnitude;
+            float brightness = 0.35f + 0.65f * (1f - chance / 0.03f);
+            return Mathf.Exp(-d * d * 18f) * brightness * brightness;
         }
 
         private void BuildPlayer(Vector3 spawn, Vector3 forward)
@@ -836,7 +972,7 @@ namespace DeadSignal.Editor
             camera.fieldOfView = 65f;
             camera.nearClipPlane = 0.035f;
             camera.farClipPlane = 140f;
-            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.clearFlags = CameraClearFlags.Skybox;
             camera.backgroundColor = FogColor;
             view.gameObject.AddComponent<AudioListener>();
 
@@ -844,7 +980,7 @@ namespace DeadSignal.Editor
             playerScript.FindProperty("inputActions").objectReferenceValue = input;
             playerScript.FindProperty("viewCamera").objectReferenceValue = camera;
             playerScript.FindProperty("showWakeScreen").boolValue = false;
-            playerScript.FindProperty("wakeThoughtText").stringValue = "Ну вот он, тот самый лес. Чат, вы этого хотели?";
+            playerScript.FindProperty("wakeThoughtText").stringValue = "Ну вот он, тот самый лес. Темно, хоть глаз выколи... Фонарик — [F].";
             playerScript.ApplyModifiedPropertiesWithoutUndo();
 
             (Text prompt, Image crosshair) = BuildHud();
@@ -853,6 +989,10 @@ namespace DeadSignal.Editor
             interactor.FindProperty("prompt").objectReferenceValue = prompt;
             interactor.FindProperty("crosshair").objectReferenceValue = crosshair;
             interactor.ApplyModifiedPropertiesWithoutUndo();
+
+            var flashlight = new SerializedObject(player.gameObject.AddComponent<Flashlight>());
+            flashlight.FindProperty("viewCamera").objectReferenceValue = camera;
+            flashlight.ApplyModifiedPropertiesWithoutUndo();
         }
 
         // Такой же HUD, как в StreamerRoomBuilder (прицел + подсказка «[E] ...»).
