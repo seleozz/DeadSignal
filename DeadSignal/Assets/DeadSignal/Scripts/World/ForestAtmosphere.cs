@@ -37,7 +37,32 @@ namespace DeadSignal
             RenderSettings.fogColor = fogColor;
         }
 
-        private void Start() => NeutralizeGrading();
+        [Header("Темнота ночи")]
+        [Tooltip("Экспозиция пост-обработки: меньше — темнее.")]
+        [SerializeField, Range(-2f, 1f)] private float nightExposure = -0.15f;
+        [SerializeField, Min(0f)] private float moonIntensity = 0.13f;
+        [SerializeField] private Color ambientSky = new Color32(16, 21, 28, 255);
+        [SerializeField] private Color ambientEquator = new Color32(9, 12, 16, 255);
+        [SerializeField] private Color ambientGround = new Color32(4, 5, 5, 255);
+
+        private void Start()
+        {
+            NeutralizeGrading();
+            ApplyDarkness();
+        }
+
+        /// <summary>Темнее ночь: слабее луна и рассеянный свет, ниже экспозиция. Значения абсолютные — повторно не «затемняет».</summary>
+        private void ApplyDarkness()
+        {
+            RenderSettings.ambientSkyColor = ambientSky;
+            RenderSettings.ambientEquatorColor = ambientEquator;
+            RenderSettings.ambientGroundColor = ambientGround;
+            foreach (var light in FindObjectsByType<Light>(FindObjectsInactive.Exclude))
+                if (light.type == LightType.Directional) light.intensity = moonIntensity;
+            foreach (var volume in FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsInactive.Exclude))
+                if (volume.sharedProfile != null && volume.profile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments color))
+                    color.postExposure.Override(nightExposure);
+        }
 
         /// <summary>
         /// Убирает цветовые сдвиги из пост-обработки уже собранной сцены (розово-фиолетовый оттенок в темноте,
@@ -59,7 +84,6 @@ namespace DeadSignal
                 {
                     color.colorFilter.Override(new Color(0.95f, 0.97f, 0.98f));
                     color.saturation.Override(-30f);
-                    color.postExposure.Override(Mathf.Min(color.postExposure.value, 0.15f));
                 }
                 if (profile.TryGet(out UnityEngine.Rendering.Universal.Bloom bloom)) bloom.tint.Override(new Color(1f, 0.95f, 0.88f));
                 if (profile.TryGet(out UnityEngine.Rendering.Universal.FilmGrain grain))

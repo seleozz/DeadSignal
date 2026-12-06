@@ -264,7 +264,7 @@ namespace DeadSignal.Editor
             vignette.color.Override(Color.black);
 
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(0.15f);
+            color.postExposure.Override(-0.15f);
             color.contrast.Override(14f);
             color.saturation.Override(-30f);
             color.colorFilter.Override(new Color(0.95f, 0.97f, 0.98f));

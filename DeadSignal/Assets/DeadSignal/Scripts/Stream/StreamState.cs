@@ -81,7 +81,7 @@ namespace DeadSignal
             viewers = viewerTarget = 347f;
             shownViewers = previousShown = 347;
             nextChat = 1.5f;
-            nextDonation = 40f;
+            nextDonation = 15f;
             nextViewerStep = 1f;
             Add("SYSTEM", "Трансляция продолжается с телефона.", Kind.System);
             Add("Max228", "о, лес! погнали");
@@ -131,7 +131,7 @@ namespace DeadSignal
             nextDonation -= dt;
             if (nextDonation <= 0f)
             {
-                nextDonation = 70f + (float)random.NextDouble() * 80f;
+                nextDonation = 45f + (float)random.NextDouble() * 45f;
                 RandomDonation(context);
             }
         }

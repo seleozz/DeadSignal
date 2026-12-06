@@ -816,16 +816,16 @@ namespace DeadSignal.Editor
             moon.name = "Moonlight";
             moon.transform.rotation = Quaternion.Euler(38f, -140f, 0f);
             moon.color = Hex("#7E93B8");
-            moon.intensity = 0.2f;
+            moon.intensity = 0.13f;
             moon.shadows = LightShadows.Soft;
             moon.shadowStrength = 0.6f;
 
             RenderSettings.sun = moon;
             RenderSettings.skybox = NightSkyMaterial(-moon.transform.forward);
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Hex("#18202C");
-            RenderSettings.ambientEquatorColor = Hex("#0E131A");
-            RenderSettings.ambientGroundColor = Hex("#060707");
+            RenderSettings.ambientSkyColor = Hex("#10151C");
+            RenderSettings.ambientEquatorColor = Hex("#090C10");
+            RenderSettings.ambientGroundColor = Hex("#040505");
             RenderSettings.ambientIntensity = 1f;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = null;
