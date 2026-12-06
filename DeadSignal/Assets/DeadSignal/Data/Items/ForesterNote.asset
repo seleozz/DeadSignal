@@ -18,6 +18,7 @@ MonoBehaviour:
   maxStack: 1
   healAmount: 0
   staminaRestore: 0
+  phoneCharge: 0
   consumeOnUse: 1
   useThought: 
   previewRotation: {x: -55, y: 0, z: 0}

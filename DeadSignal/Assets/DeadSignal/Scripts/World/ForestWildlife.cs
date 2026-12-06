@@ -13,6 +13,8 @@ namespace DeadSignal
     {
         [SerializeField, Range(0, 6)] private int owlCount = 3;
         [SerializeField, Range(0f, 1f)] private float volume = 0.6f;
+        /// <summary>Отдельная громкость птиц и сов — «еле-еле слышно».</summary>
+        [SerializeField, Range(0f, 1f)] private float birdVolume = 0.12f;
 
         private const int Rate = 44100;
 
@@ -118,7 +120,7 @@ namespace DeadSignal
             {
                 nextDistantHoot = Time.time + Rand(14f, 32f);
                 Vector3 dir = Quaternion.Euler(0f, Rand(0f, 360f), 0f) * Vector3.forward;
-                PlayAt(hoots[random.Next(hoots.Length)], position + dir * Rand(40f, 60f) + Vector3.up * 8f, 0.9f * volume, 8f, 90f, Rand(0.9f, 1.08f));
+                PlayAt(hoots[random.Next(hoots.Length)], position + dir * Rand(40f, 60f) + Vector3.up * 8f, birdVolume * 0.7f, 8f, 90f, Rand(0.9f, 1.08f));
             }
             if (Time.time >= nextSnap)
             {
@@ -276,7 +278,7 @@ namespace DeadSignal
             owl.WingR = Wing(owl.Body, 1);
 
             owl.Voice = owl.Head.gameObject.AddComponent<AudioSource>();
-            Setup3D(owl.Voice, 0.85f * volume, 4f, 70f);
+            Setup3D(owl.Voice, birdVolume, 3f, 45f);
             return owl;
         }
 
@@ -317,7 +319,7 @@ namespace DeadSignal
             }
 
             flock.Voice = flock.Root.gameObject.AddComponent<AudioSource>();
-            Setup3D(flock.Voice, 0.8f * volume, 12f, 130f);
+            Setup3D(flock.Voice, birdVolume * 0.6f, 6f, 90f);
             flock.NextCaw = Time.time + Rand(0.5f, 1.5f);
             flocks.Add(flock);
         }

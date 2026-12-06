@@ -107,22 +107,18 @@ namespace DeadSignal.Editor
 
             float hw = CabinWidth * 0.5f, hd = CabinDepth * 0.5f;
             // Наружная обшивка (длиннее — перекрывает углы).
-            Wall("Front Outer", new Vector3(0f, 0f, hd + OuterThickness * 0.5f), 0f, CabinWidth + OuterThickness * 2f, OuterThickness, front, woodOuter);
-            Wall("Back Outer", new Vector3(0f, 0f, -hd - OuterThickness * 0.5f), 180f, CabinWidth + OuterThickness * 2f, OuterThickness, Mirror(back), woodOuter);
-            Wall("Left Outer", new Vector3(-hw - OuterThickness * 0.5f, 0f, 0f), -90f, CabinDepth, OuterThickness, left, woodOuter);
-            Wall("Right Outer", new Vector3(hw + OuterThickness * 0.5f, 0f, 0f), 90f, CabinDepth, OuterThickness, Mirror(right), woodOuter);
+            Wall("Front Outer", new Vector3(0f, 0f, hd + OuterThickness * 0.5f), 0f, CabinWidth + OuterThickness * 2f, OuterThickness, front, woodOuter, render: false);
+            Wall("Back Outer", new Vector3(0f, 0f, -hd - OuterThickness * 0.5f), 180f, CabinWidth + OuterThickness * 2f, OuterThickness, Mirror(back), woodOuter, render: false);
+            Wall("Left Outer", new Vector3(-hw - OuterThickness * 0.5f, 0f, 0f), -90f, CabinDepth, OuterThickness, left, woodOuter, render: false);
+            Wall("Right Outer", new Vector3(hw + OuterThickness * 0.5f, 0f, 0f), 90f, CabinDepth, OuterThickness, Mirror(right), woodOuter, render: false);
             // Внутренняя тёплая обшивка.
             Wall("Front Lining", new Vector3(0f, 0f, hd - LiningThickness * 0.5f), 0f, CabinWidth, LiningThickness, front, woodInner);
             Wall("Back Lining", new Vector3(0f, 0f, -hd + LiningThickness * 0.5f), 180f, CabinWidth, LiningThickness, Mirror(back), woodInner);
             Wall("Left Lining", new Vector3(-hw + LiningThickness * 0.5f, 0f, 0f), -90f, CabinDepth - LiningThickness * 2f, LiningThickness, left, woodInner);
             Wall("Right Lining", new Vector3(hw - LiningThickness * 0.5f, 0f, 0f), 90f, CabinDepth - LiningThickness * 2f, LiningThickness, Mirror(right), woodInner);
 
-            // Угловые брусья и нижний венец.
-            foreach (float x in new[] { -hw - 0.06f, hw + 0.06f })
-            foreach (float z in new[] { -hd - 0.06f, hd + 0.06f })
-                Block("Corner Post", new Vector3(x, FloorLift + WallHeight * 0.5f, z), new Vector3(0.2f, WallHeight + 0.05f, 0.2f), woodDark, collider: false);
-            Block("Sill Front", new Vector3(0f, FloorLift + 0.08f, hd + 0.14f), new Vector3(CabinWidth + 0.5f, 0.16f, 0.1f), woodDark, collider: false);
-            Block("Sill Back", new Vector3(0f, FloorLift + 0.08f, -hd - 0.14f), new Vector3(CabinWidth + 0.5f, 0.16f, 0.1f), woodDark, collider: false);
+            // Снаружи — бревенчатый сруб (стены выше остаются только как коллизия).
+            BuildLogWalls();
         }
 
         private static List<Vector4> Mirror(List<Vector4> openings)
@@ -133,7 +129,7 @@ namespace DeadSignal.Editor
         }
 
         /// <summary>Стена с проёмами. openings: (центр по длине, ширина, низ, верх) от уровня пола.</summary>
-        private void Wall(string name, Vector3 center, float yaw, float length, float thickness, List<Vector4> openings, Material material)
+        private void Wall(string name, Vector3 center, float yaw, float length, float thickness, List<Vector4> openings, Material material, bool render = true)
         {
             var wall = new GameObject(name).transform;
             wall.SetParent(cabin, false);
@@ -145,7 +141,7 @@ namespace DeadSignal.Editor
             void Piece(float u0, float u1, float v0, float v1)
             {
                 if (u1 - u0 < 0.01f || v1 - v0 < 0.01f) return;
-                Block("Piece", new Vector3((u0 + u1) * 0.5f, (v0 + v1) * 0.5f, 0f), new Vector3(u1 - u0, v1 - v0, thickness), material, parent: wall);
+                Block("Piece", new Vector3((u0 + u1) * 0.5f, (v0 + v1) * 0.5f, 0f), new Vector3(u1 - u0, v1 - v0, thickness), material, parent: wall, render: render);
             }
             foreach (Vector4 o in openings)
             {
@@ -174,6 +170,7 @@ namespace DeadSignal.Editor
                 pivot.localPosition = new Vector3(0f, top + RoofRise, 0f);
                 pivot.localRotation = Quaternion.Euler(side * angle, 0f, 0f);
                 Block("Shingles", new Vector3(0f, 0.08f, side * slope * 0.5f), new Vector3(length, 0.1f, slope), roofShingles, parent: pivot);
+                BuildRoofDetail(pivot, side, slope, length);
                 Block("Ceiling Boards", new Vector3(0f, -0.02f, side * slope * 0.5f), new Vector3(length - 0.6f, 0.06f, slope - 0.4f), woodInner, parent: pivot, collider: false);
             }
             Block("Ridge Beam", new Vector3(0f, top + RoofRise - 0.15f, 0f), new Vector3(CabinWidth + 0.6f, 0.2f, 0.2f), woodDark, collider: false);
@@ -184,13 +181,12 @@ namespace DeadSignal.Editor
             foreach (float x in new[] { -1f, 1f })
             {
                 float outer = x * (CabinWidth * 0.5f + OuterThickness * 0.5f);
-                Gable("Gable Outer", new Vector3(outer, top, 0f), CabinDepth * 0.5f + OuterThickness, RoofRise, OuterThickness, woodOuter);
+                // Снаружи фронтон — из брёвен (BuildLogWalls); внутренняя обшивка остаётся.
                 Gable("Gable Lining", new Vector3(x * (CabinWidth * 0.5f - LiningThickness * 0.5f), top, 0f), CabinDepth * 0.5f, RoofRise - 0.12f, LiningThickness, woodInner);
             }
 
             // Труба.
-            Block("Chimney", new Vector3(CabinWidth * 0.5f - 0.7f, top + RoofRise * 0.6f, -0.9f), new Vector3(0.55f, 1.9f, 0.55f), stone, collider: false);
-            Block("Chimney Cap", new Vector3(CabinWidth * 0.5f - 0.7f, top + RoofRise * 0.6f + 0.98f, -0.9f), new Vector3(0.68f, 0.08f, 0.68f), stone, collider: false);
+            BuildStoneChimney(new Vector3(CabinWidth * 0.5f - 0.7f, 0f, -0.9f), top + RoofRise * 0.6f - 0.95f, top + RoofRise * 0.6f + 0.95f);
         }
 
         private void Gable(string name, Vector3 baseCenter, float halfWidth, float rise, float thickness, Material material)
@@ -219,7 +215,8 @@ namespace DeadSignal.Editor
             float hd = CabinDepth * 0.5f + OuterThickness;
             const float depth = 1.7f, width = 3.4f;
             float z = hd + depth * 0.5f;
-            Block("Porch Deck", new Vector3(-0.6f, FloorLift - 0.06f, z), new Vector3(width, 0.12f, depth), woodOuter);
+            Block("Porch Deck", new Vector3(-0.6f, FloorLift - 0.06f, z), new Vector3(width, 0.12f, depth), woodDark);
+            BuildPorchDetail(hd, depth, width, -0.6f);
             for (int i = 0; i < 3; i++)
             {
                 float h = FloorLift - 0.15f * (i + 1);
@@ -227,7 +224,7 @@ namespace DeadSignal.Editor
             }
             foreach (float x in new[] { -0.6f - width * 0.5f + 0.1f, -0.6f + width * 0.5f - 0.1f })
             {
-                Block("Porch Post", new Vector3(x, FloorLift + 1.12f, hd + depth - 0.1f), new Vector3(0.14f, 2.25f, 0.14f), woodDark);
+                Primitive(PrimitiveType.Cylinder, cabin, "Porch Post", new Vector3(x, FloorLift + 1.12f, hd + depth - 0.1f), new Vector3(0.17f, 1.13f, 0.17f), logWood, true);
                 Block("Rail", new Vector3(x, FloorLift + 0.85f, hd + depth * 0.5f), new Vector3(0.08f, 0.08f, depth - 0.2f), woodDark, collider: false);
             }
             var porchRoof = new GameObject("Porch Roof").transform;
@@ -273,10 +270,10 @@ namespace DeadSignal.Editor
             door.ApplyModifiedPropertiesWithoutUndo();
 
             // Наличник.
-            float z = hd + 0.02f;
-            Block("Frame Top", new Vector3(doorX, FloorLift + doorHeight + 0.07f, z), new Vector3(doorWidth + 0.24f, 0.14f, 0.1f), woodDark, collider: false);
-            Block("Frame L", new Vector3(doorX - doorWidth * 0.5f - 0.06f, FloorLift + doorHeight * 0.5f, z), new Vector3(0.12f, doorHeight, 0.1f), woodDark, collider: false);
-            Block("Frame R", new Vector3(doorX + doorWidth * 0.5f + 0.06f, FloorLift + doorHeight * 0.5f, z), new Vector3(0.12f, doorHeight, 0.1f), woodDark, collider: false);
+            float z = hd + 0.05f;
+            Block("Frame Top", new Vector3(doorX, FloorLift + doorHeight + 0.07f, z), new Vector3(doorWidth + 0.24f, 0.14f, 0.15f), woodDark, collider: false);
+            Block("Frame L", new Vector3(doorX - doorWidth * 0.5f - 0.06f, FloorLift + doorHeight * 0.5f, z), new Vector3(0.12f, doorHeight, 0.15f), woodDark, collider: false);
+            Block("Frame R", new Vector3(doorX + doorWidth * 0.5f + 0.06f, FloorLift + doorHeight * 0.5f, z), new Vector3(0.12f, doorHeight, 0.15f), woodDark, collider: false);
         }
 
         private void BuildWindows()
@@ -292,7 +289,7 @@ namespace DeadSignal.Editor
             float[] angles = { 12f, -9f, 4f };
             for (int i = 0; i < angles.Length; i++)
             {
-                var board = Block("Board", boarded + new Vector3(0f, -0.3f + i * 0.3f, 0.12f), new Vector3(1.25f, 0.16f, 0.035f), woodOuter, collider: false);
+                var board = Block("Board", boarded + new Vector3(0f, -0.3f + i * 0.3f, 0.24f), new Vector3(1.25f, 0.16f, 0.035f), woodOuter, collider: false);
                 board.transform.localRotation = Quaternion.Euler(0f, 0f, angles[i]);
             }
             Block("Darkness", boarded + new Vector3(0f, 0f, -0.02f), new Vector3(0.95f, 0.9f, 0.02f), ironBlack, collider: false);
@@ -304,7 +301,7 @@ namespace DeadSignal.Editor
             window.SetParent(cabin, false);
             window.localPosition = center;
             window.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            float depth = OuterThickness + 0.1f;
+            float depth = OuterThickness + 0.3f; // рама выступает из сруба
             Block("Top", new Vector3(0f, height * 0.5f + 0.04f, 0.02f), new Vector3(width + 0.16f, 0.08f, depth), woodDark, parent: window, collider: false);
             Block("Sill", new Vector3(0f, -height * 0.5f - 0.04f, 0.05f), new Vector3(width + 0.22f, 0.08f, depth + 0.06f), woodDark, parent: window, collider: false);
             Block("Left", new Vector3(-width * 0.5f - 0.04f, 0f, 0.02f), new Vector3(0.08f, height, depth), woodDark, parent: window, collider: false);
@@ -497,6 +494,7 @@ namespace DeadSignal.Editor
             }
             AddBoxCollider(woodpile.gameObject, new Vector3(0f, 0.35f, 0f), new Vector3(0.75f, 0.7f, 1.2f));
             Primitive(PrimitiveType.Cylinder, woodpile, "Chopping Block", new Vector3(0.2f, 0.25f, 1.3f), new Vector3(0.5f, 0.25f, 0.5f), bark, true);
+            BuildAxe(woodpile);
 
             // Фигура из веток у угла дома.
             var totem = Group("Stick Figure", cabin);
@@ -625,6 +623,7 @@ namespace DeadSignal.Editor
         private void CreateCabinMaterials()
         {
             BoxCache.Clear();
+            CreateLogMaterials();
             (Texture2D outer, Texture2D outerN) = PlankTexture("CabinPlanksOuter", Hex("#4B4741"), Hex("#2E2B27"), 6, weathered: true);
             (Texture2D inner, Texture2D innerN) = PlankTexture("CabinPlanksInner", Hex("#9A6A3E"), Hex("#6E4626"), 6, weathered: false);
             (Texture2D floorTex, Texture2D floorN) = PlankTexture("CabinFloor", Hex("#8C6040"), Hex("#5C3C25"), 5, weathered: false);

@@ -87,9 +87,9 @@ namespace DeadSignal.Editor
         {
             TerrainData data = terrain.terrainData;
             // Настоящая 3D-трава: пучки изогнутых травинок (меш), а не плоские картинки.
-            GameObject grass = GrassPrefab("GrassClump", Hex("#1E2614"), Hex("#5C6A3A"), blades: 16, minH: 0.28f, maxH: 0.62f, seed: 11);
-            GameObject dryGrass = GrassPrefab("GrassClumpDry", Hex("#2A2416"), Hex("#7A6A44"), blades: 13, minH: 0.25f, maxH: 0.55f, seed: 12);
-            GameObject shortGrass = GrassPrefab("GrassShort", Hex("#1A2112"), Hex("#4A5632"), blades: 22, minH: 0.1f, maxH: 0.22f, seed: 13);
+            GameObject grass = GrassPrefab("GrassClump", Hex("#1E2614"), Hex("#5C6A3A"), blades: 11, minH: 0.28f, maxH: 0.62f, seed: 11);
+            GameObject dryGrass = GrassPrefab("GrassClumpDry", Hex("#2A2416"), Hex("#7A6A44"), blades: 9, minH: 0.25f, maxH: 0.55f, seed: 12);
+            GameObject shortGrass = GrassPrefab("GrassShort", Hex("#1A2112"), Hex("#4A5632"), blades: 12, minH: 0.1f, maxH: 0.22f, seed: 13);
             GameObject fern = FernPrefab("FernClump", Hex("#14200F"), Hex("#3E5A2C"), fronds: 8, seed: 14);
 
             data.detailPrototypes = new[]
@@ -124,7 +124,7 @@ namespace DeadSignal.Editor
                 float grassDensity = edge * Mathf.SmoothStep(0.15f, 0.7f, meadow) * (0.5f + clump) * 3.2f * clearingBoost;
                 layers[dry > 0.55f ? 1 : 0][y, x] = Mathf.RoundToInt(grassDensity + Hash01(x * 7919 + y * 104729) * 0.8f);
                 // Низкая трава — почти везде, чтобы земля не была голой.
-                float shortDensity = Mathf.Lerp(0.4f, 1f, edge) * (0.6f + clump) * 1.6f;
+                float shortDensity = Mathf.Lerp(0.4f, 1f, edge) * (0.6f + clump) * 1.1f;
                 layers[3][y, x] = Mathf.RoundToInt(shortDensity + Hash01(x * 613 + y * 2851) * 0.7f);
                 float fernDensity = edge * Mathf.SmoothStep(0.5f, 0.78f, Mathf.PerlinNoise(p.x * 0.07f + 90f, p.y * 0.07f + 20f));
                 layers[2][y, x] = Hash01(x * 31 + y * 7717) < fernDensity * 0.5f ? 1 : 0;
@@ -135,7 +135,7 @@ namespace DeadSignal.Editor
             data.wavingGrassAmount = 0.3f;
             data.wavingGrassSpeed = 0.35f;
             data.wavingGrassTint = Hex("#8A8A80");
-            terrain.detailObjectDistance = 55f;
+            terrain.detailObjectDistance = 40f;
             terrain.detailObjectDensity = 1f;
             EditorUtility.SetDirty(data);
         }
@@ -223,7 +223,7 @@ namespace DeadSignal.Editor
             var normals = new List<Vector3>();
             var uvs = new List<Vector2>();
             var triangles = new List<int>();
-            const int segments = 4;
+            const int segments = 3;
 
             for (int b = 0; b < blades; b++)
             {

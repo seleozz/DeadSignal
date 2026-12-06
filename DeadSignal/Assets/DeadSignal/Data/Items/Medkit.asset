@@ -18,6 +18,7 @@ MonoBehaviour:
   maxStack: 1
   healAmount: 100
   staminaRestore: 0
+  phoneCharge: 0
   consumeOnUse: 1
   useThought: "\u041F\u043E\u0447\u0442\u0438 \u043A\u0430\u043A \u043D\u043E\u0432\u0435\u043D\u044C\u043A\u0438\u0439."
   previewRotation: {x: -18, y: 30, z: 0}

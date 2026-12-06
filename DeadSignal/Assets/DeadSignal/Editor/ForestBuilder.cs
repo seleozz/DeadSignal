@@ -131,7 +131,7 @@ namespace DeadSignal.Editor
             List<GameObject> trees = BuildTreePrefabs();
             GameObject rockPrefab = BuildRockPrefab("Rock", RockObj, rock, 1.4f);
             GameObject boulderPrefab = BuildRockPrefab("Boulder", BoulderObj, boulder, 3.2f);
-            List<GameObject> bushes = BuildBushPrefabs();
+            List<GameObject> bushes = BuildLeafBushPrefabs();
             GameObject log = BuildLogPrefab();
 
             var generated = new GameObject(GeneratedRootName).transform;
@@ -354,7 +354,9 @@ namespace DeadSignal.Editor
 
         private void CreateMaterials()
         {
-            bark = MaterialAsset("ForestBark", Hex("#3B2F27"), smoothness: 0.08f);
+            var (barkAlbedo, barkNormal) = BarkTexture("ForestBarkTex", 31);
+            bark = MaterialAsset("ForestBark", new Color(0.92f, 0.9f, 0.88f), barkAlbedo, barkNormal, smoothness: 0.06f);
+            CreateTreeMaterials();
             needles = MaterialAsset("ForestNeedles", Hex("#1F3324"), smoothness: 0.12f, doubleSided: true);
             treeAtlas = MaterialAsset("ForestTreeAtlas", Color.white, Load<Texture2D>(TreeAtlas), smoothness: 0.1f, doubleSided: true);
             rock = MaterialAsset("ForestRock", Color.white, Load<Texture2D>(RockColor), NormalMap(RockNormal), 0.15f);
@@ -408,16 +410,9 @@ namespace DeadSignal.Editor
 
         private List<GameObject> BuildTreePrefabs()
         {
-            var result = new List<GameObject>();
-            var pine = Load<GameObject>(PineFbx);
-            if (pine != null)
-            {
-                GameObject prefab = ModelPrefab("Pine", pine, 11f, r => IsFoliage(r) ? needles : bark);
-                AddTreeCollider(prefab, 0.3f, 11f);
-                // Сосны — основа тёмного леса, добавляем их чаще.
-                result.Add(Save(prefab, "Pine"));
-                result.Add(result[^1]);
-            }
+            // Основа леса — процедурные ели с LOD (модель «Pine tree2.fbx» весит 15 МБ и на сотнях копий давала ~20 FPS).
+            var result = new List<GameObject>(BuildSprucePrefabs());
+            result.AddRange(result.GetRange(0, 5)); // живые ели вдвое чаще сухих
 
             var pair = Load<GameObject>(TreesFbx);
             if (pair != null)
@@ -610,8 +605,12 @@ namespace DeadSignal.Editor
         {
             if (root.GetComponent<LODGroup>() != null) return;
             var lod = root.AddComponent<LODGroup>();
-            lod.SetLODs(new[] { new LOD(cullHeight, root.GetComponentsInChildren<Renderer>(true)) });
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            lod.SetLODs(new[] { new LOD(cullHeight, renderers) });
             lod.RecalculateBounds();
+            // Скрываем по расстоянию (за туманом всё равно не видно): крупное — 100 м, среднее — 55 м, мелочь — 30 м.
+            float distance = lod.size > 4f ? 100f : lod.size > 1.2f ? 55f : 30f;
+            lod.SetLODs(new[] { new LOD(Mathf.Max(cullHeight, ScreenHeightAt(lod.size, distance)), renderers) });
         }
 
         private static Bounds WorldBounds(GameObject root)
@@ -644,7 +643,8 @@ namespace DeadSignal.Editor
             existing.vertices = mesh.vertices;
             existing.normals = mesh.normals;
             existing.uv = mesh.uv;
-            existing.triangles = mesh.triangles;
+            existing.subMeshCount = mesh.subMeshCount;
+            for (int i = 0; i < mesh.subMeshCount; i++) existing.SetTriangles(mesh.GetTriangles(i), i);
             existing.RecalculateBounds();
             EditorUtility.SetDirty(existing);
             Object.DestroyImmediate(mesh);
@@ -864,7 +864,8 @@ namespace DeadSignal.Editor
             moon.transform.rotation = Quaternion.Euler(38f, -140f, 0f);
             moon.color = Hex("#7E93B8");
             moon.intensity = 0.13f;
-            moon.shadows = LightShadows.Soft;
+            // Тени от луны при яркости 0.13 почти не видны, а стоят дороже всего (тысячи деревьев в теневой карте).
+            moon.shadows = LightShadows.None;
             moon.shadowStrength = 0.6f;
 
             RenderSettings.sun = moon;

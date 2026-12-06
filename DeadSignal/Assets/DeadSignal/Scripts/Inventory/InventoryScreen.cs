@@ -18,7 +18,7 @@ namespace DeadSignal
     {
         private const int Columns = 5;
         private const float CardWidth = 124f, CardHeight = 142f, CardGap = 12f;
-        private const int ChatLines = 5;
+        private const int ChatLines = 9;
 
         private static readonly Color Cyan = new Color32(98, 196, 237, 255);
         private static readonly Color LiveRed = new Color32(224, 56, 58, 255);
@@ -428,6 +428,11 @@ namespace DeadSignal
             ("ghost", "оно в рюкзаке не поместится"),
         };
 
+        private string[] chatPool = EmptyLines;
+        private readonly System.Random chatRandom = new();
+        private bool chatPrimed;
+
+        /// <summary>Тема чата зависит от выбранного предмета, но сам чат не сбрасывается — просто идёт дальше.</summary>
         private void BuildChat(InventoryItem item)
         {
             string[] pool = item == null ? EmptyLines : item.Category switch
@@ -438,44 +443,49 @@ namespace DeadSignal
                 ItemCategory.KeyItem => KeyLines,
                 _ => GeneralLines,
             };
-            var random = new System.Random(selected * 7919 + (item != null ? item.name.Length * 131 : 0) + GameClock.Day * 17 + inventory.Slots.Count);
+            bool changed = pool != chatPool;
+            chatPool = pool;
+            if (!chatPrimed)
+            {
+                chatPrimed = true;
+                for (int i = 0; i < ChatLines; i++) PushChat(NextChatLine());
+                chatTimer = 0.6f;
+            }
+            else if (changed && chatTimer > 0.35f)
+                chatTimer = 0.35f; // быстрее отреагировать на новый предмет
+        }
 
-            chatQueue.Clear();
-            var used = new HashSet<int>();
-            for (int i = 0; i < ChatLines - 1; i++)
+        private string NextChatLine()
+        {
+            var random = chatRandom;
+            double roll = random.NextDouble();
+            if (roll < 0.06)
             {
-                bool general = random.NextDouble() < 0.3;
-                string[] source = general ? GeneralLines : pool;
-                int index = random.Next(source.Length);
-                if (!general && !used.Add(index)) index = random.Next(GeneralLines.Length);
-                string nick = Nicks[random.Next(Nicks.Length)];
-                string color = NickColors[random.Next(NickColors.Length)];
-                chatQueue.Add($"<color={color}>{nick}</color>  {(general ? GeneralLines[index] : source[index])}");
+                var (creepyNick, text) = CreepyLines[random.Next(CreepyLines.Length)];
+                return $"<color=#E0383A>{creepyNick}</color>  <color=#C9B8B8>{text}</color>";
             }
-            if (random.NextDouble() < 0.18)
-            {
-                var (nick, text) = CreepyLines[random.Next(CreepyLines.Length)];
-                chatQueue.Add($"<color=#E0383A>{nick}</color>  <color=#C9B8B8>{text}</color>");
-            }
-            else
-            {
-                chatQueue.Add($"<color={NickColors[random.Next(NickColors.Length)]}>{Nicks[random.Next(Nicks.Length)]}</color>  {pool[random.Next(pool.Length)]}");
-            }
+            // Иногда пробрасываем живой чат стрима.
+            if (roll < 0.3 && StreamState.Chat.Count > 0)
+                return StreamState.Render(StreamState.Chat[random.Next(StreamState.Chat.Count)]);
+            string[] source = roll < 0.55 ? GeneralLines : chatPool;
+            string nick = Nicks[random.Next(Nicks.Length)];
+            string color = NickColors[random.Next(NickColors.Length)];
+            return $"<color={color}>{nick}</color>  {source[random.Next(source.Length)]}";
+        }
 
-            foreach (TextMeshProUGUI label in chatLabels) label.text = string.Empty;
-            chatShown = 0;
-            chatTimer = 0.1f;
+        private void PushChat(string line)
+        {
+            // Новые сообщения снизу, старые поднимаются.
+            for (int i = 0; i < ChatLines - 1; i++) chatLabels[i].text = chatLabels[i + 1].text;
+            chatLabels[ChatLines - 1].text = line;
         }
 
         private void UpdateChat(float deltaTime)
         {
-            if (chatShown >= chatQueue.Count) return;
             chatTimer -= deltaTime;
             if (chatTimer > 0f) return;
-            chatTimer = 0.28f + Mathf.Repeat(chatShown * 0.37f, 0.3f);
-            // Новые сообщения снизу, старые поднимаются.
-            for (int i = 0; i < ChatLines - 1; i++) chatLabels[i].text = chatLabels[i + 1].text;
-            chatLabels[ChatLines - 1].text = chatQueue[chatShown++];
+            chatTimer = 0.45f + (float)chatRandom.NextDouble() * 0.9f;
+            PushChat(NextChatLine());
         }
 
         // ───────────────────────────── Build UI ─────────────────────────────
@@ -604,10 +614,10 @@ namespace DeadSignal
 
             for (int i = 0; i < ChatLines; i++)
             {
-                chatLabels[i] = UiKit.Text(card, "Line " + i, "", 19f, new Color32(206, 206, 198, 255));
+                chatLabels[i] = UiKit.Text(card, "Line " + i, "", 15f, new Color32(206, 206, 198, 255));
                 chatLabels[i].textWrappingMode = TextWrappingModes.Normal;
                 chatLabels[i].overflowMode = TextOverflowModes.Ellipsis;
-                Place(chatLabels[i].rectTransform, new Vector2(26f, -76f - i * 58f), new Vector2(348f, 54f), new Vector2(0f, 1f), new Vector2(0f, 1f));
+                Place(chatLabels[i].rectTransform, new Vector2(26f, -72f - i * 33f), new Vector2(348f, 32f), new Vector2(0f, 1f), new Vector2(0f, 1f));
             }
         }
 
