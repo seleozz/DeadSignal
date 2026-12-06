@@ -244,8 +244,15 @@ namespace DeadSignal.Streaming
             }, true, 53);
             endAuction = ActionButton(parent, "Закрыть ставки", 227, 561, 198, () => computer.Session.FinishAuction(), height: 53);
             spinAuction = ActionButton(parent, "Крутить колесо", 434, 561, 198, StartSpin, height: 53);
-            acceptDestination = ActionButton(parent, "Подтвердить место", 645, 561, 337,
-                () => computer.Session.AcknowledgeForest(), height: 53);
+            acceptDestination = ActionButton(parent, "Подтвердить место", 645, 561, 337, () =>
+            {
+                if (AnsweredChats < RequiredChats)
+                {
+                    Notify("Direct", $"Сначала ответь всем в Direct ({AnsweredChats}/{RequiredChats}). Тебя ждут.", App.Direct, 5, 2);
+                    return;
+                }
+                computer.Session.AcknowledgeForest();
+            }, height: 53);
             RefreshAuction();
         }
 
@@ -330,6 +337,8 @@ namespace DeadSignal.Streaming
                     RefreshAuction();
                     computer.Sound(Skin.result);
                     Notify("Результат аукциона", location, App.Auction, 7, 2);
+                    if (computer.Session.Auction == StreamSession.AuctionState.AwaitingAcknowledgement)
+                        ScheduleAnonymousChat();
                 }
             }
             if (resultShown && resultAlpha < 1)

@@ -42,6 +42,10 @@ namespace DeadSignal.Streaming
         internal NorthwellContent Content => content;
         internal bool HasFocus => mode == Mode.Desktop;
         public bool IsInteracting => mode != Mode.Room;
+        // Для задач в комнате.
+        internal bool Powered => powered;
+        internal int AnsweredChats => desktop != null ? desktop.AnsweredChats : 0;
+        internal bool AuctionDecided => desktop != null && desktop.AuctionDecided;
 
         private void Awake()
         {
