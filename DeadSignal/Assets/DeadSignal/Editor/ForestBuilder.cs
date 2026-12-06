@@ -6,6 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -17,7 +18,7 @@ namespace DeadSignal.Editor
     /// туман/свет, игрок (камера + движение + взаимодействие на E как в комнате стримера)
     /// и несколько точек интереса. Можно запускать повторно — сгенерированное пересоздаётся.
     /// </summary>
-    public sealed class ForestBuilder
+    public sealed partial class ForestBuilder
     {
         private const string Root = "Assets/DeadSignal";
         private const string ScenePath = Root + "/Scenes/Forest.unity";
@@ -119,9 +120,12 @@ namespace DeadSignal.Editor
             half = Mathf.Min(MaxHalfSize, Mathf.Min(size.x, size.z) * 0.5f - 6f);
 
             BuildPath();
+            ChooseCabinSite();
             ShapeTerrain();
+            FlattenSite(cabinPosition, 7f, 12f);
             PaintTerrain();
             CreateMaterials();
+            CreateItems();
 
             EditorUtility.DisplayProgressBar("DeadSignal", "Префабы деревьев и камней...", 0.35f);
             List<GameObject> trees = BuildTreePrefabs();
@@ -136,6 +140,9 @@ namespace DeadSignal.Editor
             EditorUtility.DisplayProgressBar("DeadSignal", "Точки интереса...", 0.5f);
             BuildPointsOfInterest(Group("Points Of Interest", generated), trees, boulderPrefab);
 
+            EditorUtility.DisplayProgressBar("DeadSignal", "Домик лесничего...", 0.55f);
+            BuildCabin(Group("Forester Cabin", generated));
+
             // Резервируем место у спавна, чтобы игрок не появился внутри дерева.
             Reserve(spawn, 6f);
 
@@ -148,9 +155,12 @@ namespace DeadSignal.Editor
             Scatter(Group("Boulders", generated), new List<GameObject> { boulderPrefab }, 6f, half, 4f, 0.7f, 1.3f, 0f, -0.4f, 16);
             Scatter(Group("Fallen Logs", generated), new List<GameObject> { log }, 4f, half, 3f, 0.8f, 1.4f, 0f, 0f, 30, randomTilt: false);
 
+            EditorUtility.DisplayProgressBar("DeadSignal", "Трава и папоротники...", 0.88f);
+            PaintDetails();
             BuildBoundary(Group("Boundary", generated));
             EditorUtility.DisplayProgressBar("DeadSignal", "Ночное небо...", 0.92f);
             SetupLighting(generated);
+            BuildPostProcessing(generated);
             BuildPlayer(spawn, World(path[3]) - spawn);
         }
 
@@ -203,6 +213,13 @@ namespace DeadSignal.Editor
                 float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
                 best = Mathf.Min(best, Vector2.Distance(p, a + ab * t));
             }
+            // Тропинка-ответвление к домику лесничего.
+            for (int i = 0; i < spur.Count - 1; i++)
+            {
+                Vector2 a = spur[i], ab = spur[i + 1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                best = Mathf.Min(best, Vector2.Distance(p, a + ab * t) + 0.6f);
+            }
             return best;
         }
 
@@ -239,8 +256,10 @@ namespace DeadSignal.Editor
 
         private void PaintTerrain()
         {
-            TerrainLayer ground = Layer("ForestGround", NoiseTexture("ForestGround", Hex("#2C3324"), Hex("#4A4630"), Hex("#1E2419"), 7), 5f);
-            TerrainLayer dirt = Layer("ForestPath", NoiseTexture("ForestPath", Hex("#4A3D2C"), Hex("#6B5A42"), Hex("#33291F"), 11), 3f);
+            (Texture2D groundAlbedo, Texture2D groundNormal) = ForestFloorTexture("ForestGround", Hex("#262C20"), Hex("#4A4430"), Hex("#171C14"), 7, litter: true);
+            (Texture2D dirtAlbedo, Texture2D dirtNormal) = ForestFloorTexture("ForestPath", Hex("#40352A"), Hex("#655440"), Hex("#2A2219"), 11, litter: false);
+            TerrainLayer ground = Layer("ForestGround", groundAlbedo, 4f, groundNormal);
+            TerrainLayer dirt = Layer("ForestPath", dirtAlbedo, 3f, dirtNormal);
             TerrainData data = terrain.terrainData;
             data.terrainLayers = new[] { ground, dirt };
 
@@ -255,14 +274,15 @@ namespace DeadSignal.Editor
                 float onPath = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.1f, 2.4f + wobble, DistanceToPath(p)));
                 float onClearing = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ClearingRadius * 0.4f, ClearingRadius, Vector2.Distance(p, clearing)));
                 float patches = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.68f, 0.82f, Mathf.PerlinNoise(p.x * 0.05f + 50f, p.y * 0.05f)));
-                float d = Mathf.Clamp01(Mathf.Max(onPath, onClearing * 0.55f, patches * 0.5f));
+                float onCabin = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4.5f, 8.5f, Vector2.Distance(p, cabinPosition)));
+                float d = Mathf.Clamp01(Mathf.Max(onPath, onClearing * 0.55f, patches * 0.5f, onCabin * 0.7f));
                 maps[y, x, 0] = 1f - d;
                 maps[y, x, 1] = d;
             }
             data.SetAlphamaps(0, 0, maps);
         }
 
-        private static TerrainLayer Layer(string name, Texture2D texture, float tile)
+        private static TerrainLayer Layer(string name, Texture2D texture, float tile, Texture2D normal = null)
         {
             string assetPath = GeneratedPath + "/" + name + ".terrainlayer";
             var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(assetPath);
@@ -273,6 +293,8 @@ namespace DeadSignal.Editor
             }
             layer.diffuseTexture = texture;
             layer.tileSize = new Vector2(tile, tile);
+            layer.normalMapTexture = normal;
+            layer.normalScale = 0.8f;
             layer.smoothness = 0.05f;
             layer.metallic = 0f;
             EditorUtility.SetDirty(layer);
@@ -669,11 +691,11 @@ namespace DeadSignal.Editor
 
             // 2. Бутылка воды на пеньке недалеко от старта.
             Vector3 stump1 = Stump(parent, path[4] + new Vector2(-2.4f, 0.5f));
-            Pickup(parent, "Water Bottle", stump1, "бутылка воды", "Вода. Пригодится, магазинов тут явно нет.", bottle: true);
+            Pickup(parent, stump1, waterItem, 1, "Вода. Пригодится, магазинов тут явно нет.");
 
             // 3. Консервы дальше по тропе.
             Vector3 stump2 = Stump(parent, path[path.Count / 4] + new Vector2(2.3f, -0.4f));
-            Pickup(parent, "Tin Can", stump2, "консервы", "Тушёнка. Срок годности... три года назад. Кто-то здесь уже был?", bottle: false);
+            Pickup(parent, stump2, foodItem, 1, "Тушёнка. Срок годности... три года назад. Кто-то здесь уже был?");
 
             // 4. Поляна с мёртвым деревом и красной лентой — тот самый ориентир, к которому герой будет возвращаться.
             BuildMarkedTree(parent, clearing);
@@ -723,29 +745,6 @@ namespace DeadSignal.Editor
             return world + Vector3.up * 0.42f;
         }
 
-        private void Pickup(Transform parent, string name, Vector3 position, string itemName, string thought, bool bottle)
-        {
-            var item = new GameObject(name).transform;
-            item.SetParent(parent, false);
-            item.position = position;
-            item.rotation = Quaternion.Euler(0f, Range(0f, 360f), 0f);
-            if (bottle)
-            {
-                Primitive(PrimitiveType.Cylinder, item, "Bottle", new Vector3(0f, 0.13f, 0f), new Vector3(0.075f, 0.13f, 0.075f), plastic, false);
-                Primitive(PrimitiveType.Cylinder, item, "Cap", new Vector3(0f, 0.28f, 0f), new Vector3(0.03f, 0.02f, 0.03f), bushDark, false);
-                AddBoxCollider(item.gameObject, new Vector3(0f, 0.15f, 0f), new Vector3(0.3f, 0.35f, 0.3f));
-            }
-            else
-            {
-                Primitive(PrimitiveType.Cylinder, item, "Can", new Vector3(0f, 0.055f, 0f), new Vector3(0.1f, 0.055f, 0.1f), metal, false);
-                AddBoxCollider(item.gameObject, new Vector3(0f, 0.08f, 0f), new Vector3(0.3f, 0.25f, 0.3f));
-            }
-
-            var pickup = new SerializedObject(item.gameObject.AddComponent<PickupInteractable>());
-            pickup.FindProperty("itemName").stringValue = itemName;
-            pickup.FindProperty("pickupThought").stringValue = thought;
-            pickup.ApplyModifiedPropertiesWithoutUndo();
-        }
 
         private static void Inspect(GameObject target, string prompt, string[] thoughts, string[] repeat)
         {
@@ -976,6 +975,11 @@ namespace DeadSignal.Editor
             camera.backgroundColor = FogColor;
             view.gameObject.AddComponent<AudioListener>();
 
+            var additional = camera.GetUniversalAdditionalCameraData();
+            additional.renderPostProcessing = true;
+            additional.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            additional.antialiasingQuality = AntialiasingQuality.High;
+
             var playerScript = new SerializedObject(player.gameObject.AddComponent<FirstPersonController>());
             playerScript.FindProperty("inputActions").objectReferenceValue = input;
             playerScript.FindProperty("viewCamera").objectReferenceValue = camera;
@@ -993,6 +997,13 @@ namespace DeadSignal.Editor
             var flashlight = new SerializedObject(player.gameObject.AddComponent<Flashlight>());
             flashlight.FindProperty("viewCamera").objectReferenceValue = camera;
             flashlight.ApplyModifiedPropertiesWithoutUndo();
+
+            var health = new SerializedObject(player.gameObject.AddComponent<PlayerHealth>());
+            health.FindProperty("viewCamera").objectReferenceValue = camera;
+            health.ApplyModifiedPropertiesWithoutUndo();
+            player.gameObject.AddComponent<PlayerInventory>();
+            player.gameObject.AddComponent<InventoryScreen>();
+            BuildGroundMist(player);
         }
 
         // Такой же HUD, как в StreamerRoomBuilder (прицел + подсказка «[E] ...»).

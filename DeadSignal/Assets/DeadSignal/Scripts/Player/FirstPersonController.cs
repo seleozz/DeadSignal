@@ -343,6 +343,14 @@ namespace DeadSignal
             viewCamera.fieldOfView = Mathf.MoveTowards(viewCamera.fieldOfView, targetFov, 30f * Time.deltaTime);
         }
 
+        /// <summary>Восстановить выносливость (0..1), например едой или сном.</summary>
+        public void RestoreStamina(float amount)
+        {
+            stamina = Mathf.Clamp01(stamina + amount);
+            if (exhausted && stamina >= exhaustedRecoverThreshold) exhausted = false;
+            staminaHud?.Update(stamina, exhausted, 0f);
+        }
+
         private bool IsSprintHeld() => sprintAction != null
             ? sprintAction.IsPressed()
             : Keyboard.current?.leftShiftKey.isPressed == true;

@@ -18,10 +18,15 @@ namespace DeadSignal
 
         [Header("Луч")]
         [SerializeField] private Color color = new Color(1f, 0.93f, 0.82f);
-        [SerializeField, Min(0f)] private float intensity = 9f;
-        [SerializeField, Min(1f)] private float range = 32f;
-        [SerializeField, Range(10f, 120f)] private float outerAngle = 58f;
-        [SerializeField, Range(1f, 120f)] private float innerAngle = 30f;
+        [Tooltip("Яркость основного луча (URP: свет гаснет с квадратом расстояния, поэтому значения большие).")]
+        [SerializeField, Min(0f)] private float beamIntensity = 140f;
+        [SerializeField, Min(1f)] private float beamRange = 45f;
+        [SerializeField, Range(10f, 120f)] private float beamOuterAngle = 64f;
+        [SerializeField, Range(1f, 120f)] private float beamInnerAngle = 30f;
+        [Tooltip("Широкая мягкая засветка вблизи — чтобы видеть под ногами и по сторонам.")]
+        [SerializeField, Min(0f)] private float spillIntensity = 9f;
+        [SerializeField, Min(1f)] private float spillRange = 12f;
+        [SerializeField, Range(30f, 170f)] private float spillAngle = 125f;
         [SerializeField] private Vector3 holdOffset = new Vector3(0.22f, -0.2f, 0.15f);
         [SerializeField, Min(1f)] private float followSharpness = 14f;
 
@@ -33,6 +38,7 @@ namespace DeadSignal
         private AudioSource clickSource;
         private AudioClip clickClip;
         private Transform pivot;
+        private Light spill;
         private float flickerTimer;
         private float flickerNext;
 
@@ -42,6 +48,7 @@ namespace DeadSignal
         {
             if (beam == null || beam.enabled == on) return;
             beam.enabled = on;
+            if (spill != null) spill.enabled = on;
             if (clickSource != null && clickClip != null)
                 clickSource.PlayOneShot(clickClip, 0.6f);
         }
@@ -70,13 +77,26 @@ namespace DeadSignal
 
             beam.type = LightType.Spot;
             beam.color = color;
-            beam.intensity = intensity;
-            beam.range = range;
-            beam.spotAngle = outerAngle;
-            beam.innerSpotAngle = Mathf.Min(innerAngle, outerAngle);
+            beam.intensity = beamIntensity;
+            beam.range = beamRange;
+            beam.spotAngle = beamOuterAngle;
+            beam.innerSpotAngle = Mathf.Min(beamInnerAngle, beamOuterAngle);
             beam.shadows = LightShadows.Soft;
             beam.shadowStrength = 0.85f;
+            beam.renderMode = LightRenderMode.ForcePixel;
             beam.enabled = startOn;
+
+            spill = new GameObject("Flashlight Spill").AddComponent<Light>();
+            spill.transform.SetParent(pivot, false);
+            spill.type = LightType.Spot;
+            spill.color = color;
+            spill.intensity = spillIntensity;
+            spill.range = spillRange;
+            spill.spotAngle = spillAngle;
+            spill.innerSpotAngle = spillAngle * 0.4f;
+            spill.shadows = LightShadows.None;
+            spill.renderMode = LightRenderMode.ForcePixel;
+            spill.enabled = startOn;
             SnapToCamera();
 
             clickSource = gameObject.AddComponent<AudioSource>();
@@ -118,24 +138,22 @@ namespace DeadSignal
         private void UpdateFlicker(float deltaTime)
         {
             if (beam == null) return;
-            if (!beam.enabled)
+            float k = 1f;
+            if (beam.enabled)
             {
-                beam.intensity = intensity;
-                return;
+                flickerTimer += deltaTime;
+                if (flickerTimer >= flickerNext)
+                {
+                    // Короткая серия «подмигиваний» ~0.5 с.
+                    float elapsed = flickerTimer - flickerNext;
+                    k = Mathf.PerlinNoise(elapsed * 22f, 3.7f) > 0.45f ? 1f : 0.08f;
+                    if (elapsed > 0.55f)
+                        ScheduleFlicker();
+                }
             }
 
-            flickerTimer += deltaTime;
-            if (flickerTimer < flickerNext)
-            {
-                beam.intensity = intensity;
-                return;
-            }
-
-            // Короткая серия «подмигиваний» ~0.5 с.
-            float elapsed = flickerTimer - flickerNext;
-            beam.intensity = intensity * (Mathf.PerlinNoise(elapsed * 22f, 3.7f) > 0.45f ? 1f : 0.08f);
-            if (elapsed > 0.55f)
-                ScheduleFlicker();
+            beam.intensity = beamIntensity * k;
+            if (spill != null) spill.intensity = spillIntensity * k;
         }
 
         private static AudioClip CreateClick()
