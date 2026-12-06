@@ -9,6 +9,9 @@ EditorBuildSettings:
     path: Assets/DeadSignal/Scenes/StreamerRoom.unity
     guid: 4eedd6eed2242084887e4cc39b5d23dc
   - enabled: 1
+    path: Assets/DeadSignal/Scenes/Drive.unity
+    guid: 140a9acdd4883ee478f2e8de0f670dee
+  - enabled: 1
     path: Assets/DeadSignal/Scenes/Forest.unity
     guid: bfac1afb638a73f49bc4c53899344107
   - enabled: 1
