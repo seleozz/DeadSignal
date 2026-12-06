@@ -36,6 +36,7 @@ namespace DeadSignal.Streaming
         private static readonly CultureInfo AmountCulture = CultureInfo.GetCultureInfo("en-US");
         private readonly StringBuilder textBuffer = new();
         private StreamingComputer computer;
+        private DonationAlertOverlay donationAlerts;
         private int chatRevision = -1;
         private int renderedDonations = -1;
         private float revealTime;
@@ -44,6 +45,8 @@ namespace DeadSignal.Streaming
         internal void Bind(StreamingComputer owner)
         {
             computer = owner;
+            donationAlerts = new DonationAlertOverlay((RectTransform)screen.transform, donationBody.font,
+                donation => $"{donation.Donor} — {DonationAlertOverlay.FormatAmount(donation.Amount)}!", owner.PlayDonationAlert);
             startStream.onClick.AddListener(() => computer.Session.StartStream());
             startAuction.onClick.AddListener(() => computer.Session.StartAuction());
             settingsButton.onClick.AddListener(OpenSettings);
@@ -68,6 +71,7 @@ namespace DeadSignal.Streaming
         internal void Hide()
         {
             ClearSelection();
+            donationAlerts.Clear();
             settingsModal.gameObject.SetActive(false);
             storyModal.gameObject.SetActive(false);
             controls.interactable = true;
@@ -85,7 +89,10 @@ namespace DeadSignal.Streaming
                 storyModal.alpha = Mathf.Clamp01(storyTime / 0.28f);
                 storyAccent.color = Color.Lerp(Color.white, Story, Mathf.Clamp01(storyTime / 0.9f));
             }
+            if (screen.gameObject.activeSelf) donationAlerts.Advance(delta);
         }
+
+        internal void ShowDonation(StreamSession.Donation donation, bool story) => donationAlerts.Enqueue(donation, story);
 
         internal void Render(StreamSession session)
         {

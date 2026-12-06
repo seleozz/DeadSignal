@@ -43,6 +43,7 @@ namespace DeadSignal.Streaming
         private PointerEventData pointer;
         private NorthwellComputer computer;
         private NorthwellLayout ui;
+        private DonationAlertOverlay donationAlerts;
         private Screen screen;
         private NorthwellWindow active;
         private Action modalAction;
@@ -69,6 +70,9 @@ namespace DeadSignal.Streaming
             online = PlayerPrefs.GetInt(Prefs + "Network", 1) != 0;
             if (useGameClock) SetStoryClock(start);
             BindShell();
+            donationAlerts = new DonationAlertOverlay(desktop, Skin.font,
+                donation => $"{StreamDisplayName(donation.Donor)} — {DonationAlertOverlay.FormatAmount(donation.Amount)}",
+                story => computer.Sound(Skin.donation, story ? .46f : .28f));
             RepaintWallpaper();
             SetPresentation(renderCamera, false);
             SetScreen(Screen.Off);
@@ -160,6 +164,7 @@ namespace DeadSignal.Streaming
         {
             SetLauncher(false);
             CloseModal();
+            donationAlerts.Clear();
             SetScreen(Screen.Off);
             canvas.enabled = false;
         }
@@ -216,6 +221,7 @@ namespace DeadSignal.Streaming
             }
 
             foreach (var window in windows.Values) window.Advance(dt);
+            if (screen == Screen.Desktop) donationAlerts.Advance(dt);
             AdvanceToasts(dt);
             AdvanceApps(dt);
             if (inputLoss > 0)

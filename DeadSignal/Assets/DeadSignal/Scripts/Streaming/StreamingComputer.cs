@@ -28,7 +28,7 @@ namespace DeadSignal.Streaming
         private readonly StreamSession session = new();
         private FirstPersonController operatorPlayer;
         private RenderTexture roomFeed;
-        private bool hasPlayedAnonymousAlert;
+        private bool hasShownAnonymousAlert;
         private bool hasShownDeskThought;
         private bool hasShownAuctionFinishedThoughts;
         private ComputerDesktopView desktop;
@@ -137,8 +137,11 @@ namespace DeadSignal.Streaming
             }
             previewCamera.enabled = true;
             dashboard.Show(roomFeed, session);
-            if (session.Auction == StreamSession.AuctionState.AwaitingAcknowledgement)
-                PlayAnonymousAlertOnce();
+            if (!hasShownAnonymousAlert && session.Auction == StreamSession.AuctionState.AwaitingAcknowledgement)
+            {
+                dashboard.ShowDonation(new StreamSession.Donation("Anonymous", StreamSession.AnonymousAmount,
+                    StreamSession.AnonymousMessage), true);
+            }
         }
 
         public void Close()
@@ -174,19 +177,21 @@ namespace DeadSignal.Streaming
 
         private void OnDonation(StreamSession.Donation donation, bool isStoryEvent)
         {
-            if (screen != Screen.Dashboard) return;
-            if (isStoryEvent)
-                PlayAnonymousAlertOnce();
-            else if (session.AlertsEnabled && donationChime != null)
-                audioOutput.PlayOneShot(donationChime, 0.60f);
+            if (screen == Screen.Dashboard)
+                dashboard.ShowDonation(donation, isStoryEvent);
         }
 
-        private void PlayAnonymousAlertOnce()
+        internal void PlayDonationAlert(bool story)
         {
-            if (hasPlayedAnonymousAlert) return;
-            hasPlayedAnonymousAlert = true;
-            if (session.AlertsEnabled && anonymousAlert != null)
-                audioOutput.PlayOneShot(anonymousAlert, 0.82f);
+            if (!story)
+            {
+                if (session.AlertsEnabled && donationChime != null) audioOutput.PlayOneShot(donationChime, 0.31f);
+                return;
+            }
+
+            if (hasShownAnonymousAlert) return;
+            hasShownAnonymousAlert = true;
+            if (session.AlertsEnabled && anonymousAlert != null) audioOutput.PlayOneShot(anonymousAlert, 0.42f);
         }
 
         private void NotifyForestAccepted() => ForestAccepted?.Invoke();
