@@ -14,6 +14,8 @@ namespace DeadSignal
         [SerializeField, Min(1f)] private float stickLookSpeed = 140f;
         [SerializeField] private string wakeThoughtText = "Проснулся... пора бы и стрим подрубить.";
         [SerializeField, Min(0.5f)] private float wakeThoughtDuration = 4.5f;
+        [Tooltip("Чёрный экран «ПРОСНУТЬСЯ [E]» при старте. В лесу выключен.")]
+        [SerializeField] private bool showWakeScreen = true;
 
         private CharacterController controller;
         private InputActionAsset runtimeActions;
@@ -78,8 +80,9 @@ namespace DeadSignal
             interactAction = playerActions.FindAction("Interact", throwIfNotFound: true);
             pitch = Mathf.DeltaAngle(0f, viewCamera.transform.localEulerAngles.x);
             ResolveWakeFont();
-            CreateWakeScreen();
             EnsureThoughtHud();
+            if (!showWakeScreen) return;
+            CreateWakeScreen();
             wakeAnimation = WakeUpAnimation.TryCreate(transform, viewCamera, controller);
         }
 
@@ -234,6 +237,8 @@ namespace DeadSignal
         {
             if (!gameplayInputBlocked && Application.isFocused)
                 CaptureCursor();
+            if (!showWakeScreen)
+                StartWakeThought();
         }
 
         private void OnDisable()

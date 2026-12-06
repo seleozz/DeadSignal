@@ -1,0 +1,929 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace DeadSignal.Editor
+{
+    /// <summary>
+    /// Собирает локацию «Лес» в сцене Forest.unity: рельеф, тропа, деревья, кусты, камни,
+    /// туман/свет, игрок (камера + движение + взаимодействие на E как в комнате стримера)
+    /// и несколько точек интереса. Можно запускать повторно — сгенерированное пересоздаётся.
+    /// </summary>
+    public sealed class ForestBuilder
+    {
+        private const string Root = "Assets/DeadSignal";
+        private const string ScenePath = Root + "/Scenes/Forest.unity";
+        private const string InputPath = "Assets/InputSystem_Actions.inputactions";
+        private const string ArtPath = Root + "/Art/Forest";
+        private const string GeneratedPath = ArtPath + "/Generated";
+        private const string PrefabPath = Root + "/Prefabs/Forest";
+        private const string TreesFbx = ArtPath + "/Trees/source/Tree 1 and 2.fbx";
+        private const string PineFbx = ArtPath + "/Trees/source/Pine tree2.fbx";
+        private const string TreeAtlas = ArtPath + "/Trees/textures/Tree.png";
+        private const string RockObj = ArtPath + "/Rocks/source/untitled.obj";
+        private const string BoulderObj = ArtPath + "/Rocks/source/Rock 17 sketchfab/rock_17.obj";
+        private const string RockColor = ArtPath + "/Rocks/textures/rock_color.png";
+        private const string RockNormal = ArtPath + "/Rocks/textures/rock_normal.png";
+        private const string BoulderColor = ArtPath + "/Rocks/textures/Rock 17_basecolor (4096).jpeg";
+        private const string BoulderNormal = ArtPath + "/Rocks/textures/Rock 17_normal (4096).png";
+        private const string GeneratedRootName = "Forest (Generated)";
+
+        // Размер игровой зоны (половина стороны квадрата, метры) и плотности.
+        private const float MaxHalfSize = 110f;
+        private const float TreeSpacing = 3.4f;
+        private const float BushSpacing = 1.7f;
+        private const float PathClearance = 3.2f;
+        private const float ClearingRadius = 10f;
+
+        private static readonly Color FogColor = Hex("#56605B");
+
+        private readonly InputActionAsset input;
+        private readonly System.Random rng = new System.Random(1337);
+        private readonly Dictionary<Vector2Int, List<Vector3>> occupied = new();
+        private Terrain terrain;
+        private Vector3 center;
+        private float half;
+        private readonly List<Vector2> path = new();
+        private Vector2 clearing;
+
+        private Material bark, needles, treeAtlas, rock, boulder, bushDark, bushOlive, deadWood, ribbon, plastic, metal, signWood;
+
+        private ForestBuilder(InputActionAsset input) => this.input = input;
+
+        [MenuItem("DeadSignal/Build Forest Location")]
+        public static void BuildMenu()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+
+            var input = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputPath);
+            if (input == null)
+                throw new InvalidOperationException("Missing input actions at " + InputPath);
+
+            Scene scene = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null
+                ? EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single)
+                : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            foreach (string folder in new[] { GeneratedPath + "/Materials", GeneratedPath + "/Meshes", GeneratedPath + "/Textures", PrefabPath })
+                EnsureFolder(folder);
+
+            try
+            {
+                EditorUtility.DisplayProgressBar("DeadSignal", "Строим лес...", 0.1f);
+                new ForestBuilder(input).Run(scene);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+                throw new InvalidOperationException("Unable to save " + ScenePath);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[ForestBuilder] Лес собран: " + ScenePath);
+        }
+
+        private void Run(Scene scene)
+        {
+            CleanScene(scene);
+            terrain = FindOrCreateTerrain(scene);
+            Vector3 size = terrain.terrainData.size;
+            center = terrain.transform.position + new Vector3(size.x * 0.5f, 0f, size.z * 0.5f);
+            half = Mathf.Min(MaxHalfSize, Mathf.Min(size.x, size.z) * 0.5f - 6f);
+
+            BuildPath();
+            ShapeTerrain();
+            PaintTerrain();
+            CreateMaterials();
+
+            EditorUtility.DisplayProgressBar("DeadSignal", "Префабы деревьев и камней...", 0.35f);
+            List<GameObject> trees = BuildTreePrefabs();
+            GameObject rockPrefab = BuildRockPrefab("Rock", RockObj, rock, 1.4f);
+            GameObject boulderPrefab = BuildRockPrefab("Boulder", BoulderObj, boulder, 3.2f);
+            List<GameObject> bushes = BuildBushPrefabs();
+            GameObject log = BuildLogPrefab();
+
+            var generated = new GameObject(GeneratedRootName).transform;
+            Vector3 spawn = World(path[0]);
+
+            EditorUtility.DisplayProgressBar("DeadSignal", "Точки интереса...", 0.5f);
+            BuildPointsOfInterest(Group("Points Of Interest", generated), trees, boulderPrefab);
+
+            // Резервируем место у спавна, чтобы игрок не появился внутри дерева.
+            Reserve(spawn, 6f);
+
+            EditorUtility.DisplayProgressBar("DeadSignal", "Сажаем деревья...", 0.6f);
+            Scatter(Group("Trees", generated), trees, TreeSpacing, half + 18f, PathClearance, 0.8f, 1.25f, 4f, -0.2f, 1600);
+            EditorUtility.DisplayProgressBar("DeadSignal", "Кусты...", 0.75f);
+            Scatter(Group("Bushes", generated), bushes, BushSpacing, half, 1.8f, 0.6f, 1.4f, 0f, -0.1f, 1500);
+            EditorUtility.DisplayProgressBar("DeadSignal", "Камни и брёвна...", 0.85f);
+            Scatter(Group("Rocks", generated), new List<GameObject> { rockPrefab }, 2.5f, half, 2.5f, 0.35f, 1.3f, 0f, -0.15f, 140);
+            Scatter(Group("Boulders", generated), new List<GameObject> { boulderPrefab }, 6f, half, 4f, 0.7f, 1.3f, 0f, -0.4f, 16);
+            Scatter(Group("Fallen Logs", generated), new List<GameObject> { log }, 4f, half, 3f, 0.8f, 1.4f, 0f, 0f, 30, randomTilt: false);
+
+            BuildBoundary(Group("Boundary", generated));
+            SetupLighting();
+            BuildPlayer(spawn, World(path[3]) - spawn);
+        }
+
+        // ───────────────────────────── Scene ─────────────────────────────
+
+        private static void CleanScene(Scene scene)
+        {
+            foreach (GameObject go in scene.GetRootGameObjects())
+            {
+                bool strayCamera = go.GetComponent<Camera>() != null && go.GetComponentInChildren<FirstPersonController>() == null;
+                if (go.name == GeneratedRootName || go.name == "Player" || go.name == "Interaction HUD" || strayCamera)
+                    Object.DestroyImmediate(go);
+            }
+        }
+
+        private static Terrain FindOrCreateTerrain(Scene scene)
+        {
+            foreach (GameObject go in scene.GetRootGameObjects())
+                if (go.TryGetComponent(out Terrain existing) && existing.terrainData != null)
+                    return existing;
+
+            var data = new TerrainData { heightmapResolution = 257, alphamapResolution = 256, size = new Vector3(256f, 60f, 256f) };
+            AssetDatabase.CreateAsset(data, GeneratedPath + "/ForestTerrain.asset");
+            var terrainObject = Terrain.CreateTerrainGameObject(data);
+            terrainObject.name = "Terrain";
+            return terrainObject.GetComponent<Terrain>();
+        }
+
+        // ───────────────────────────── Terrain ─────────────────────────────
+
+        private void BuildPath()
+        {
+            path.Clear();
+            float start = center.z - half + 10f, end = center.z + half - 10f;
+            for (float z = start; z <= end; z += 3f)
+            {
+                float t = (z - start) / (end - start);
+                float x = center.x + Mathf.Sin(t * 6.1f) * 14f + Mathf.Sin(t * 15.7f + 1.3f) * 4f;
+                path.Add(new Vector2(x, z));
+            }
+            clearing = path[path.Count / 2] + new Vector2(ClearingRadius * 0.6f, 0f);
+        }
+
+        private float DistanceToPath(Vector2 p)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i < path.Count - 1; i++)
+            {
+                Vector2 a = path[i], ab = path[i + 1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                best = Mathf.Min(best, Vector2.Distance(p, a + ab * t));
+            }
+            return best;
+        }
+
+        private void ShapeTerrain()
+        {
+            TerrainData data = terrain.terrainData;
+            int res = data.heightmapResolution;
+            float[,] heights = data.GetHeights(0, 0, res, res);
+            float max = 0f;
+            foreach (float h in heights) max = Mathf.Max(max, h);
+            if (max > 0.0005f)
+            {
+                Debug.Log("[ForestBuilder] На террейне уже есть рельеф — оставляю как есть.");
+                return;
+            }
+
+            Vector3 size = data.size, origin = terrain.transform.position;
+            for (int y = 0; y < res; y++)
+            for (int x = 0; x < res; x++)
+            {
+                float wx = origin.x + x / (res - 1f) * size.x;
+                float wz = origin.z + y / (res - 1f) * size.z;
+                float hills = Mathf.PerlinNoise(wx * 0.013f + 31f, wz * 0.013f + 17f) * 4.5f
+                              + Mathf.PerlinNoise(wx * 0.06f + 3f, wz * 0.06f + 9f) * 0.7f;
+                float calm = Mathf.SmoothStep(0.35f, 1f, Mathf.Clamp01(DistanceToPath(new Vector2(wx, wz)) / 6f));
+                hills = Mathf.Lerp(hills * 0.85f, hills, calm);
+                // За пределами зоны поднимаем холмы — естественная «стена».
+                float outside = Mathf.Max(Mathf.Abs(wx - center.x), Mathf.Abs(wz - center.z)) - half;
+                if (outside > 0f) hills += Mathf.Min(outside * 0.35f, 14f);
+                heights[y, x] = Mathf.Clamp01(hills / size.y);
+            }
+            data.SetHeights(0, 0, heights);
+        }
+
+        private void PaintTerrain()
+        {
+            TerrainLayer ground = Layer("ForestGround", NoiseTexture("ForestGround", Hex("#2C3324"), Hex("#4A4630"), Hex("#1E2419"), 7), 5f);
+            TerrainLayer dirt = Layer("ForestPath", NoiseTexture("ForestPath", Hex("#4A3D2C"), Hex("#6B5A42"), Hex("#33291F"), 11), 3f);
+            TerrainData data = terrain.terrainData;
+            data.terrainLayers = new[] { ground, dirt };
+
+            int res = data.alphamapResolution;
+            Vector3 size = data.size, origin = terrain.transform.position;
+            var maps = new float[res, res, 2];
+            for (int y = 0; y < res; y++)
+            for (int x = 0; x < res; x++)
+            {
+                var p = new Vector2(origin.x + x / (res - 1f) * size.x, origin.z + y / (res - 1f) * size.z);
+                float wobble = Mathf.PerlinNoise(p.x * 0.3f, p.y * 0.3f) * 0.9f;
+                float onPath = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.1f, 2.4f + wobble, DistanceToPath(p)));
+                float onClearing = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ClearingRadius * 0.4f, ClearingRadius, Vector2.Distance(p, clearing)));
+                float patches = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.68f, 0.82f, Mathf.PerlinNoise(p.x * 0.05f + 50f, p.y * 0.05f)));
+                float d = Mathf.Clamp01(Mathf.Max(onPath, onClearing * 0.55f, patches * 0.5f));
+                maps[y, x, 0] = 1f - d;
+                maps[y, x, 1] = d;
+            }
+            data.SetAlphamaps(0, 0, maps);
+        }
+
+        private static TerrainLayer Layer(string name, Texture2D texture, float tile)
+        {
+            string assetPath = GeneratedPath + "/" + name + ".terrainlayer";
+            var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(assetPath);
+            if (layer == null)
+            {
+                layer = new TerrainLayer();
+                AssetDatabase.CreateAsset(layer, assetPath);
+            }
+            layer.diffuseTexture = texture;
+            layer.tileSize = new Vector2(tile, tile);
+            layer.smoothness = 0.05f;
+            layer.metallic = 0f;
+            EditorUtility.SetDirty(layer);
+            return layer;
+        }
+
+        /// <summary>Тайлящаяся шумовая текстура (value noise на торе) — земля / тропа.</summary>
+        private static Texture2D NoiseTexture(string name, Color baseColor, Color light, Color dark, int seed)
+        {
+            const int size = 512;
+            var texture = new Texture2D(size, size, TextureFormat.RGB24, false);
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float n = 0f, amp = 0.5f;
+                for (int o = 0, period = 8; o < 5; o++, period *= 2, amp *= 0.5f)
+                    n += TileNoise(x * period / (float)size, y * period / (float)size, period, seed + o) * amp;
+                float speck = TileNoise(x * 128f / size, y * 128f / size, 128, seed + 99);
+                Color c = n < 0.5f ? Color.Lerp(dark, baseColor, n * 2f) : Color.Lerp(baseColor, light, (n - 0.5f) * 2f);
+                if (speck > 0.82f) c = Color.Lerp(c, light, 0.35f);
+                pixels[y * size + x] = c;
+            }
+            texture.SetPixels(pixels);
+            texture.Apply();
+
+            string assetPath = GeneratedPath + "/Textures/" + name + ".png";
+            File.WriteAllBytes(Path.GetFullPath(assetPath), texture.EncodeToPNG());
+            Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+        }
+
+        private static float TileNoise(float x, float y, int period, int seed)
+        {
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3f - 2f * fx);
+            fy = fy * fy * (3f - 2f * fy);
+            float Hash(int ix, int iy)
+            {
+                ix = ((ix % period) + period) % period;
+                iy = ((iy % period) + period) % period;
+                uint h = (uint)(ix * 374761393 + iy * 668265263 + seed * 1442695041);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return (h ^ (h >> 16)) / (float)uint.MaxValue;
+            }
+            float a = Mathf.Lerp(Hash(x0, y0), Hash(x0 + 1, y0), fx);
+            float b = Mathf.Lerp(Hash(x0, y0 + 1), Hash(x0 + 1, y0 + 1), fx);
+            return Mathf.Lerp(a, b, fy);
+        }
+
+        // ───────────────────────────── Materials ─────────────────────────────
+
+        private void CreateMaterials()
+        {
+            bark = MaterialAsset("ForestBark", Hex("#3B2F27"), smoothness: 0.08f);
+            needles = MaterialAsset("ForestNeedles", Hex("#1F3324"), smoothness: 0.12f, doubleSided: true);
+            treeAtlas = MaterialAsset("ForestTreeAtlas", Color.white, Load<Texture2D>(TreeAtlas), smoothness: 0.1f, doubleSided: true);
+            rock = MaterialAsset("ForestRock", Color.white, Load<Texture2D>(RockColor), NormalMap(RockNormal), 0.15f);
+            boulder = MaterialAsset("ForestBoulder", Hex("#B8B8B0"), Load<Texture2D>(BoulderColor), NormalMap(BoulderNormal), 0.12f);
+            bushDark = MaterialAsset("ForestBushDark", Hex("#1C2B1C"), smoothness: 0.1f);
+            bushOlive = MaterialAsset("ForestBushOlive", Hex("#323A22"), smoothness: 0.1f);
+            deadWood = MaterialAsset("ForestDeadWood", Hex("#4A4440"), smoothness: 0.05f);
+            ribbon = MaterialAsset("ForestRedRibbon", Hex("#8E1414"), smoothness: 0.3f);
+            plastic = MaterialAsset("ForestBottlePlastic", Hex("#6FA2B5"), smoothness: 0.75f);
+            metal = MaterialAsset("ForestTinCan", Hex("#8A8D90"), smoothness: 0.6f, metallic: 0.8f);
+            signWood = MaterialAsset("ForestSignWood", Hex("#5A4330"), smoothness: 0.1f);
+        }
+
+        private static Material MaterialAsset(string name, Color color, Texture2D baseMap = null, Texture2D normal = null,
+            float smoothness = 0.2f, float metallic = 0f, bool doubleSided = false)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (lit == null) throw new InvalidOperationException("Нужен URP Lit шейдер.");
+            string assetPath = GeneratedPath + "/Materials/" + name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (material == null)
+            {
+                material = new Material(lit);
+                AssetDatabase.CreateAsset(material, assetPath);
+            }
+            material.shader = lit;
+            material.SetColor("_BaseColor", color);
+            material.SetTexture("_BaseMap", baseMap);
+            material.SetTexture("_BumpMap", normal);
+            if (normal != null) material.EnableKeyword("_NORMALMAP"); else material.DisableKeyword("_NORMALMAP");
+            material.SetFloat("_Smoothness", smoothness);
+            material.SetFloat("_Metallic", metallic);
+            material.SetFloat("_Cull", doubleSided ? (float)CullMode.Off : (float)CullMode.Back);
+            material.doubleSidedGI = doubleSided;
+            material.enableInstancing = true;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Texture2D NormalMap(string assetPath)
+        {
+            if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer && importer.textureType != TextureImporterType.NormalMap)
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.SaveAndReimport();
+            }
+            return Load<Texture2D>(assetPath);
+        }
+
+        // ───────────────────────────── Prefabs ─────────────────────────────
+
+        private List<GameObject> BuildTreePrefabs()
+        {
+            var result = new List<GameObject>();
+            var pine = Load<GameObject>(PineFbx);
+            if (pine != null)
+            {
+                GameObject prefab = ModelPrefab("Pine", pine, 11f, r => IsFoliage(r) ? needles : bark);
+                AddTreeCollider(prefab, 0.3f, 11f);
+                // Сосны — основа тёмного леса, добавляем их чаще.
+                result.Add(Save(prefab, "Pine"));
+                result.Add(result[^1]);
+            }
+
+            var pair = Load<GameObject>(TreesFbx);
+            if (pair != null)
+            {
+                var variants = new List<Transform>();
+                foreach (Transform child in pair.transform)
+                    if (child.GetComponentInChildren<Renderer>() != null)
+                        variants.Add(child);
+                if (variants.Count == 0) variants.Add(pair.transform);
+
+                for (int i = 0; i < variants.Count; i++)
+                {
+                    string name = "Tree" + (i + 1);
+                    GameObject prefab = ModelPrefab(name, variants[i].gameObject, 8f + i * 1.5f, _ => treeAtlas);
+                    AddTreeCollider(prefab, 0.28f, 8f);
+                    result.Add(Save(prefab, name));
+                }
+            }
+
+            if (result.Count == 0)
+                throw new InvalidOperationException("Не найдены модели деревьев в " + ArtPath + "/Trees/source");
+            return result;
+        }
+
+        private static bool IsFoliage(Renderer renderer)
+        {
+            string n = renderer.name.ToLowerInvariant();
+            return n.Contains("lea") || n.Contains("leaf") || n.Contains("needle") || n.Contains("yaprak");
+        }
+
+        private GameObject BuildRockPrefab(string name, string modelPath, Material material, float size)
+        {
+            var model = Load<GameObject>(modelPath);
+            if (model == null)
+            {
+                Debug.LogWarning("[ForestBuilder] Нет модели " + modelPath + ", используем примитив.");
+                model = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            }
+            GameObject prefab = ModelPrefab(name, model, size, _ => material, normalizeLargestAxis: true, uprightTrees: false);
+            foreach (MeshFilter filter in prefab.GetComponentsInChildren<MeshFilter>())
+                if (!filter.TryGetComponent(out Collider _))
+                    filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
+            if (model.scene.IsValid()) Object.DestroyImmediate(model);
+            return Save(prefab, name);
+        }
+
+        private List<GameObject> BuildBushPrefabs()
+        {
+            var result = new List<GameObject>();
+            var sphereObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Mesh sphere = sphereObject.GetComponent<MeshFilter>().sharedMesh;
+            Object.DestroyImmediate(sphereObject);
+
+            for (int v = 0; v < 3; v++)
+            {
+                var parts = new List<CombineInstance>();
+                int count = 4 + v * 2;
+                for (int i = 0; i < count; i++)
+                {
+                    float angle = i / (float)count * Mathf.PI * 2f + Range(0f, 0.6f);
+                    float radius = i == 0 ? 0f : Range(0.25f, 0.55f);
+                    float s = Range(0.6f, 1.05f) * (i == 0 ? 1.2f : 1f);
+                    var position = new Vector3(Mathf.Cos(angle) * radius, s * 0.38f, Mathf.Sin(angle) * radius);
+                    parts.Add(new CombineInstance
+                    {
+                        mesh = sphere,
+                        transform = Matrix4x4.TRS(position, Quaternion.Euler(0, Range(0, 360), 0), new Vector3(s, s * 0.8f, s))
+                    });
+                }
+
+                var mesh = new Mesh { name = "Bush" + (v + 1) };
+                mesh.CombineMeshes(parts.ToArray(), true, true);
+                Vector3[] vertices = mesh.vertices;
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    Vector3 p = vertices[i];
+                    float n = Mathf.PerlinNoise(p.x * 3.1f + p.y * 1.7f + v * 10f, p.z * 3.1f - p.y * 1.3f) - 0.5f;
+                    vertices[i] = p + new Vector3(p.x, 0.2f, p.z).normalized * n * 0.22f;
+                }
+                mesh.vertices = vertices;
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                mesh = SaveMesh(mesh);
+
+                var bush = new GameObject("Bush" + (v + 1));
+                bush.AddComponent<MeshFilter>().sharedMesh = mesh;
+                bush.AddComponent<MeshRenderer>().sharedMaterial = v % 2 == 0 ? bushDark : bushOlive;
+                AddCullLod(bush, 0.025f);
+                result.Add(Save(bush, "Bush" + (v + 1)));
+            }
+            return result;
+        }
+
+        private GameObject BuildLogPrefab()
+        {
+            var log = new GameObject("FallenLog");
+            GameObject body = Primitive(PrimitiveType.Cylinder, log.transform, "Body", new Vector3(0f, 0.28f, 0f),
+                new Vector3(0.55f, 2.2f, 0.55f), bark, keepCollider: true);
+            body.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            Primitive(PrimitiveType.Cylinder, log.transform, "Branch", new Vector3(0.8f, 0.55f, 0.15f),
+                new Vector3(0.12f, 0.45f, 0.12f), bark, keepCollider: false).transform.localRotation = Quaternion.Euler(25f, 0f, -30f);
+            AddCullLod(log, 0.02f);
+            return Save(log, "FallenLog");
+        }
+
+        /// <summary>Создаёт объект-обёртку над моделью: подставляет материалы, нормализует размер, ставит основание в 0.</summary>
+        private static GameObject ModelPrefab(string name, GameObject source, float targetSize, Func<Renderer, Material> material,
+            bool normalizeLargestAxis = false, bool uprightTrees = true)
+        {
+            var root = new GameObject(name);
+            var model = Object.Instantiate(source);
+            model.name = "Model";
+            model.transform.SetParent(root.transform, false);
+            model.transform.localPosition = Vector3.zero;
+            foreach (var animator in model.GetComponentsInChildren<Animator>(true))
+                Object.DestroyImmediate(animator);
+
+            foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+            {
+                var materials = new Material[Mathf.Max(1, renderer.sharedMaterials.Length)];
+                for (int i = 0; i < materials.Length; i++) materials[i] = material(renderer);
+                renderer.sharedMaterials = materials;
+                renderer.shadowCastingMode = ShadowCastingMode.On;
+            }
+
+            Bounds bounds = WorldBounds(root);
+            if (uprightTrees && bounds.size.y < Mathf.Max(bounds.size.x, bounds.size.z))
+            {
+                // Модель лежит на боку (ось Z-up из Blender) — ставим вертикально.
+                model.transform.localRotation = (bounds.size.z >= bounds.size.x ? Quaternion.Euler(-90f, 0f, 0f) : Quaternion.Euler(0f, 0f, 90f))
+                                                * model.transform.localRotation;
+                bounds = WorldBounds(root);
+                Debug.Log($"[ForestBuilder] {name}: модель была повёрнута вертикально. Проверь префаб — если вверх ногами, поверни Model на 180° по X.");
+            }
+
+            float current = normalizeLargestAxis ? Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z) : bounds.size.y;
+            if (current > 0.0001f)
+                model.transform.localScale *= targetSize / current;
+            bounds = WorldBounds(root);
+            model.transform.localPosition -= new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+
+            int triangles = 0;
+            foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+                if (filter.sharedMesh != null)
+                    for (int s = 0; s < filter.sharedMesh.subMeshCount; s++)
+                        triangles += (int)filter.sharedMesh.GetIndexCount(s) / 3;
+            if (triangles > 30000)
+                Debug.LogWarning($"[ForestBuilder] {name}: {triangles:N0} треугольников на объект — тяжело для сотен копий. Стоит сделать упрощённую версию (Decimate в Blender).");
+
+            AddCullLod(root, normalizeLargestAxis ? 0.02f : 0.012f);
+            return root;
+        }
+
+        private static void AddTreeCollider(GameObject tree, float radius, float height)
+        {
+            var capsule = tree.AddComponent<CapsuleCollider>();
+            capsule.radius = radius;
+            capsule.height = height;
+            capsule.center = new Vector3(0f, height * 0.5f, 0f);
+        }
+
+        /// <summary>LODGroup с одним уровнем — объект отключается, когда становится крошечным на экране (за туманом).</summary>
+        private static void AddCullLod(GameObject root, float cullHeight)
+        {
+            if (root.GetComponent<LODGroup>() != null) return;
+            var lod = root.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(cullHeight, root.GetComponentsInChildren<Renderer>(true)) });
+            lod.RecalculateBounds();
+        }
+
+        private static Bounds WorldBounds(GameObject root)
+        {
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) return new Bounds(root.transform.position, Vector3.one);
+            Bounds bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            return bounds;
+        }
+
+        private static GameObject Save(GameObject instance, string name)
+        {
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath + "/" + name + ".prefab");
+            Object.DestroyImmediate(instance);
+            return prefab;
+        }
+
+        private static Mesh SaveMesh(Mesh mesh)
+        {
+            string assetPath = GeneratedPath + "/Meshes/" + mesh.name + ".asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(mesh, assetPath);
+                return mesh;
+            }
+            existing.Clear();
+            existing.indexFormat = mesh.indexFormat;
+            existing.vertices = mesh.vertices;
+            existing.normals = mesh.normals;
+            existing.uv = mesh.uv;
+            existing.triangles = mesh.triangles;
+            existing.RecalculateBounds();
+            EditorUtility.SetDirty(existing);
+            Object.DestroyImmediate(mesh);
+            return existing;
+        }
+
+        // ───────────────────────────── Scatter ─────────────────────────────
+
+        private void Scatter(Transform parent, List<GameObject> prefabs, float spacing, float extent, float pathClearance,
+            float minScale, float maxScale, float maxTilt, float sink, int target, bool randomTilt = true)
+        {
+            Vector3 size = terrain.terrainData.size;
+            extent = Mathf.Min(extent, Mathf.Min(size.x, size.z) * 0.5f - 1f);
+            int placed = 0;
+            for (int attempt = 0; attempt < target * 8 && placed < target; attempt++)
+            {
+                var p = new Vector2(center.x + Range(-extent, extent), center.z + Range(-extent, extent));
+                if (DistanceToPath(p) < pathClearance + Range(0f, 1.5f)) continue;
+                if (Vector2.Distance(p, clearing) < ClearingRadius - 1f) continue;
+                Vector3 world = World(p);
+                if (!IsFree(world, spacing)) continue;
+
+                GameObject prefab = prefabs[rng.Next(prefabs.Count)];
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+                instance.transform.SetPositionAndRotation(world + Vector3.up * sink,
+                    Quaternion.Euler(randomTilt ? Range(-maxTilt, maxTilt) : 0f, Range(0f, 360f), randomTilt ? Range(-maxTilt, maxTilt) : 0f));
+                instance.transform.localScale = Vector3.one * Range(minScale, maxScale);
+                Reserve(world, spacing * 0.5f);
+                placed++;
+            }
+            Debug.Log($"[ForestBuilder] {parent.name}: {placed}");
+        }
+
+        private bool IsFree(Vector3 p, float spacing)
+        {
+            Vector2Int cell = Cell(p);
+            for (int x = -2; x <= 2; x++)
+            for (int y = -2; y <= 2; y++)
+                if (occupied.TryGetValue(cell + new Vector2Int(x, y), out var list))
+                    foreach (Vector3 other in list)
+                        if (new Vector2(p.x - other.x, p.z - other.z).magnitude < spacing * 0.5f + other.y)
+                            return false;
+            return true;
+        }
+
+        /// <summary>Запоминает занятую точку; в .y храним радиус.</summary>
+        private void Reserve(Vector3 p, float radius)
+        {
+            Vector2Int cell = Cell(p);
+            if (!occupied.TryGetValue(cell, out var list)) occupied[cell] = list = new List<Vector3>();
+            list.Add(new Vector3(p.x, radius, p.z));
+        }
+
+        private static Vector2Int Cell(Vector3 p) => new(Mathf.FloorToInt(p.x / 4f), Mathf.FloorToInt(p.z / 4f));
+
+        // ───────────────────────────── Points of interest ─────────────────────────────
+
+        private void BuildPointsOfInterest(Transform parent, List<GameObject> trees, GameObject boulderPrefab)
+        {
+            // 1. Табличка у входа.
+            Vector2 signPos = path[1] + new Vector2(2.6f, 0f);
+            var sign = new GameObject("Warning Sign").transform;
+            sign.SetParent(parent, false);
+            sign.position = World(signPos);
+            sign.rotation = Quaternion.LookRotation(Flat(World(path[0]) - sign.position)) * Quaternion.Euler(0f, 0f, 4f);
+            Primitive(PrimitiveType.Cube, sign, "Post", new Vector3(0f, 0.7f, 0f), new Vector3(0.1f, 1.4f, 0.1f), signWood, false);
+            Primitive(PrimitiveType.Cube, sign, "Board", new Vector3(0f, 1.3f, 0.06f), new Vector3(1.1f, 0.5f, 0.05f), signWood, false);
+            AddBoxCollider(sign.gameObject, new Vector3(0f, 1f, 0f), new Vector3(1.2f, 2f, 0.4f));
+            Inspect(sign.gameObject, "Прочитать табличку",
+                new[] { "«ЗАПОВЕДНАЯ ЗОНА. ВХОД ЗАПРЕЩЁН.»", "Ниже кто-то дописал маркером: «НЕ ВКЛЮЧАЙ».", "Чат, вы это видели? Контент сам себя делает." },
+                new[] { "«...НЕ ВКЛЮЧАЙ». Не включай что?" });
+            Reserve(sign.position, 1.5f);
+
+            // 2. Бутылка воды на пеньке недалеко от старта.
+            Vector3 stump1 = Stump(parent, path[4] + new Vector2(-2.4f, 0.5f));
+            Pickup(parent, "Water Bottle", stump1, "бутылка воды", "Вода. Пригодится, магазинов тут явно нет.", bottle: true);
+
+            // 3. Консервы дальше по тропе.
+            Vector3 stump2 = Stump(parent, path[path.Count / 4] + new Vector2(2.3f, -0.4f));
+            Pickup(parent, "Tin Can", stump2, "консервы", "Тушёнка. Срок годности... три года назад. Кто-то здесь уже был?", bottle: false);
+
+            // 4. Поляна с мёртвым деревом и красной лентой — тот самый ориентир, к которому герой будет возвращаться.
+            BuildMarkedTree(parent, clearing);
+            if (boulderPrefab != null)
+            {
+                var stone = (GameObject)PrefabUtility.InstantiatePrefab(boulderPrefab, parent);
+                stone.name = "Clearing Stone";
+                stone.transform.position = World(clearing + new Vector2(-4.5f, 3f)) + Vector3.down * 0.4f;
+                stone.transform.rotation = Quaternion.Euler(0f, Range(0f, 360f), 0f);
+                Inspect(stone, "Осмотреть камень",
+                    new[] { "На камне что-то нацарапано...", "Буквы почти стёрлись. Не разобрать." },
+                    new[] { "Нет, всё ещё не разобрать. Хотя... там вроде четыре буквы?" });
+            }
+        }
+
+        private void BuildMarkedTree(Transform parent, Vector2 position)
+        {
+            var tree = new GameObject("Marked Dead Tree").transform;
+            tree.SetParent(parent, false);
+            tree.position = World(position) + Vector3.down * 0.1f;
+            tree.rotation = Quaternion.Euler(0f, 35f, 0f);
+
+            var trunk = Primitive(PrimitiveType.Cylinder, tree, "Trunk", new Vector3(0f, 3.2f, 0f), new Vector3(0.62f, 3.2f, 0.62f), deadWood, true);
+            Primitive(PrimitiveType.Cylinder, tree, "Branch A", new Vector3(0.75f, 4.6f, 0f), new Vector3(0.16f, 1.1f, 0.16f), deadWood, false)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, -55f);
+            Primitive(PrimitiveType.Cylinder, tree, "Branch B", new Vector3(-0.6f, 5.4f, 0.2f), new Vector3(0.12f, 0.8f, 0.12f), deadWood, false)
+                .transform.localRotation = Quaternion.Euler(15f, 0f, 50f);
+            Primitive(PrimitiveType.Cylinder, tree, "Root Flare", new Vector3(0f, 0.25f, 0f), new Vector3(0.9f, 0.25f, 0.9f), deadWood, false);
+
+            Primitive(PrimitiveType.Cylinder, tree, "Red Ribbon", new Vector3(0f, 1.65f, 0f), new Vector3(0.66f, 0.05f, 0.66f), ribbon, false);
+            Primitive(PrimitiveType.Cube, tree, "Ribbon Tail A", new Vector3(0.05f, 1.35f, 0.34f), new Vector3(0.05f, 0.55f, 0.012f), ribbon, false)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, 8f);
+            Primitive(PrimitiveType.Cube, tree, "Ribbon Tail B", new Vector3(-0.06f, 1.4f, 0.34f), new Vector3(0.05f, 0.45f, 0.012f), ribbon, false)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, -12f);
+
+            Inspect(trunk.transform.parent.gameObject, "Осмотреть дерево",
+                new[] { "Мёртвое дерево с красной лентой.", "Кто-то пометил дорогу? Или это для меня?.." },
+                new[] { "Опять эта лента.", "Я же всё время шёл прямо..." });
+            Reserve(tree.position, 2f);
+        }
+
+        private Vector3 Stump(Transform parent, Vector2 position)
+        {
+            Vector3 world = World(position);
+            Primitive(PrimitiveType.Cylinder, parent, "Stump", world + new Vector3(0f, 0.2f, 0f), new Vector3(0.55f, 0.22f, 0.55f), bark, true);
+            Reserve(world, 1.2f);
+            return world + Vector3.up * 0.42f;
+        }
+
+        private void Pickup(Transform parent, string name, Vector3 position, string itemName, string thought, bool bottle)
+        {
+            var item = new GameObject(name).transform;
+            item.SetParent(parent, false);
+            item.position = position;
+            item.rotation = Quaternion.Euler(0f, Range(0f, 360f), 0f);
+            if (bottle)
+            {
+                Primitive(PrimitiveType.Cylinder, item, "Bottle", new Vector3(0f, 0.13f, 0f), new Vector3(0.075f, 0.13f, 0.075f), plastic, false);
+                Primitive(PrimitiveType.Cylinder, item, "Cap", new Vector3(0f, 0.28f, 0f), new Vector3(0.03f, 0.02f, 0.03f), bushDark, false);
+                AddBoxCollider(item.gameObject, new Vector3(0f, 0.15f, 0f), new Vector3(0.3f, 0.35f, 0.3f));
+            }
+            else
+            {
+                Primitive(PrimitiveType.Cylinder, item, "Can", new Vector3(0f, 0.055f, 0f), new Vector3(0.1f, 0.055f, 0.1f), metal, false);
+                AddBoxCollider(item.gameObject, new Vector3(0f, 0.08f, 0f), new Vector3(0.3f, 0.25f, 0.3f));
+            }
+
+            var pickup = new SerializedObject(item.gameObject.AddComponent<PickupInteractable>());
+            pickup.FindProperty("itemName").stringValue = itemName;
+            pickup.FindProperty("pickupThought").stringValue = thought;
+            pickup.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void Inspect(GameObject target, string prompt, string[] thoughts, string[] repeat)
+        {
+            var inspect = new SerializedObject(target.AddComponent<InspectInteractable>());
+            inspect.FindProperty("prompt").stringValue = prompt;
+            SetStrings(inspect.FindProperty("thoughts"), thoughts);
+            SetStrings(inspect.FindProperty("repeatThoughts"), repeat);
+            inspect.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetStrings(SerializedProperty array, string[] values)
+        {
+            array.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++) array.GetArrayElementAtIndex(i).stringValue = values[i];
+        }
+
+        private static void AddBoxCollider(GameObject go, Vector3 center, Vector3 size)
+        {
+            var box = go.AddComponent<BoxCollider>();
+            box.center = center;
+            box.size = size;
+        }
+
+        private static GameObject Primitive(PrimitiveType type, Transform parent, string name, Vector3 localPosition,
+            Vector3 localScale, Material material, bool keepCollider)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = localScale;
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            if (!keepCollider) Object.DestroyImmediate(go.GetComponent<Collider>());
+            return go;
+        }
+
+        // ───────────────────────────── Boundary / Light / Player ─────────────────────────────
+
+        private void BuildBoundary(Transform parent)
+        {
+            float edge = half + 3f, height = 60f;
+            var walls = new[]
+            {
+                (new Vector3(0f, 0f, edge), new Vector3(edge * 2f + 2f, height, 1f)),
+                (new Vector3(0f, 0f, -edge), new Vector3(edge * 2f + 2f, height, 1f)),
+                (new Vector3(edge, 0f, 0f), new Vector3(1f, height, edge * 2f + 2f)),
+                (new Vector3(-edge, 0f, 0f), new Vector3(1f, height, edge * 2f + 2f)),
+            };
+            for (int i = 0; i < walls.Length; i++)
+            {
+                var wall = new GameObject("Invisible Wall " + (i + 1));
+                wall.transform.SetParent(parent, false);
+                wall.transform.position = center + walls[i].Item1 + Vector3.up * terrain.terrainData.size.y * 0.02f;
+                wall.AddComponent<BoxCollider>().size = walls[i].Item2;
+            }
+        }
+
+        private static void SetupLighting()
+        {
+            Light sun = null;
+            foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include))
+                if (light.type == LightType.Directional) { sun = light; break; }
+            if (sun == null)
+            {
+                sun = new GameObject("Directional Light").AddComponent<Light>();
+                sun.type = LightType.Directional;
+            }
+            sun.transform.rotation = Quaternion.Euler(32f, -40f, 0f);
+            sun.color = Hex("#C8D2D4");
+            sun.intensity = 0.85f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.75f;
+
+            RenderSettings.sun = sun;
+            RenderSettings.skybox = null;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Hex("#5A6668");
+            RenderSettings.ambientEquatorColor = Hex("#3C4541");
+            RenderSettings.ambientGroundColor = Hex("#1D211B");
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.024f;
+            RenderSettings.fogColor = FogColor;
+        }
+
+        private void BuildPlayer(Vector3 spawn, Vector3 forward)
+        {
+            Transform player = new GameObject("Player").transform;
+            player.position = spawn + Vector3.up * 0.05f;
+            player.rotation = Quaternion.LookRotation(Flat(forward));
+            player.gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");
+
+            var controller = player.gameObject.AddComponent<CharacterController>();
+            controller.center = new Vector3(0, 0.90f, 0);
+            controller.height = 1.8f;
+            controller.radius = 0.27f;
+            controller.skinWidth = 0.035f;
+            controller.stepOffset = 0.35f;
+            controller.slopeLimit = 50f;
+            controller.minMoveDistance = 0;
+
+            Transform view = new GameObject("Main Camera").transform;
+            view.SetParent(player, false);
+            view.localPosition = new Vector3(0, 1.65f, 0);
+            view.gameObject.tag = "MainCamera";
+            var camera = view.gameObject.AddComponent<Camera>();
+            camera.fieldOfView = 65f;
+            camera.nearClipPlane = 0.035f;
+            camera.farClipPlane = 140f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = FogColor;
+            view.gameObject.AddComponent<AudioListener>();
+
+            var playerScript = new SerializedObject(player.gameObject.AddComponent<FirstPersonController>());
+            playerScript.FindProperty("inputActions").objectReferenceValue = input;
+            playerScript.FindProperty("viewCamera").objectReferenceValue = camera;
+            playerScript.FindProperty("showWakeScreen").boolValue = false;
+            playerScript.FindProperty("wakeThoughtText").stringValue = "Ну вот он, тот самый лес. Чат, вы этого хотели?";
+            playerScript.ApplyModifiedPropertiesWithoutUndo();
+
+            (Text prompt, Image crosshair) = BuildHud();
+            var interactor = new SerializedObject(player.gameObject.AddComponent<PlayerInteractor>());
+            interactor.FindProperty("viewCamera").objectReferenceValue = camera;
+            interactor.FindProperty("prompt").objectReferenceValue = prompt;
+            interactor.FindProperty("crosshair").objectReferenceValue = crosshair;
+            interactor.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // Такой же HUD, как в StreamerRoomBuilder (прицел + подсказка «[E] ...»).
+        private static (Text, Image) BuildHud()
+        {
+            var root = new GameObject("Interaction HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            root.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = root.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var crosshair = new GameObject("Crosshair", typeof(RectTransform), typeof(Image), typeof(Outline)).GetComponent<Image>();
+            PlaceHudElement(crosshair.rectTransform, root.transform, Vector2.zero, new Vector2(6, 6));
+            crosshair.color = Color.white;
+            crosshair.raycastTarget = false;
+            crosshair.GetComponent<Outline>().effectDistance = new Vector2(1, -1);
+
+            var prompt = new GameObject("Interaction Prompt", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
+            PlaceHudElement(prompt.rectTransform, root.transform, new Vector2(0, -62), new Vector2(800, 44));
+            prompt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            prompt.fontSize = 25;
+            prompt.alignment = TextAnchor.MiddleCenter;
+            prompt.color = Color.white;
+            prompt.raycastTarget = false;
+            prompt.GetComponent<Outline>().effectDistance = new Vector2(1.5f, -1.5f);
+            return (prompt, crosshair);
+        }
+
+        private static void PlaceHudElement(RectTransform element, Transform parent, Vector2 position, Vector2 size)
+        {
+            element.SetParent(parent, false);
+            element.anchorMin = element.anchorMax = element.pivot = Vector2.one * 0.5f;
+            element.anchoredPosition = position;
+            element.sizeDelta = size;
+        }
+
+        // ───────────────────────────── Helpers ─────────────────────────────
+
+        private Vector3 World(Vector2 p)
+        {
+            var world = new Vector3(p.x, 0f, p.y);
+            world.y = terrain.SampleHeight(world) + terrain.transform.position.y;
+            return world;
+        }
+
+        private static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.forward;
+        }
+
+        private float Range(float min, float max) => min + (float)rng.NextDouble() * (max - min);
+
+        private static Transform Group(string name, Transform parent)
+        {
+            var group = new GameObject(name).transform;
+            group.SetParent(parent, false);
+            return group;
+        }
+
+        private static T Load<T>(string assetPath) where T : Object => AssetDatabase.LoadAssetAtPath<T>(assetPath);
+
+        private static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out Color color) ? color : Color.magenta;
+
+        private static void EnsureFolder(string folder)
+        {
+            if (AssetDatabase.IsValidFolder(folder)) return;
+            string parent = Path.GetDirectoryName(folder)?.Replace('\\', '/');
+            if (!string.IsNullOrEmpty(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(folder));
+        }
+    }
+}
