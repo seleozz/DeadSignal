@@ -183,8 +183,9 @@ namespace DeadSignal.Editor
 
             var (floorTex, floorN) = ForestFloorTexture("DriveGround", Hex("#3A2F22"), Hex("#5A4A34"), Hex("#1E1912"), 7, true);
             Material ground = MaterialAsset("DriveGround", Color.white, floorTex, floorN, 0.05f);
-            var (roadTex, roadN) = AsphaltTexture("DriveAsphalt");
-            Material asphalt = MaterialAsset("DriveAsphalt", Color.white, roadTex, roadN, 0.18f);
+            Texture2D roadTex = AsphaltTexture("DriveAsphalt");
+            // Мелкий рельеф остаётся в цветовой текстуре: нормал-карта даёт пятна при скользящем свете фар.
+            Material asphalt = MaterialAsset("DriveAsphalt", Color.white, roadTex, smoothness: 0.18f);
 
             MeshObject(world, "Ground", vertices, uvs, triangles, ground);
             MeshObject(world, "Road", roadVertices, roadUvs, roadTriangles, asphalt);
@@ -209,11 +210,10 @@ namespace DeadSignal.Editor
         }
 
         /// <summary>Старый асфальт: шум, заплатки, трещины, стёртая разметка; края крошатся в грунт.</summary>
-        private static (Texture2D, Texture2D) AsphaltTexture(string name)
+        private static Texture2D AsphaltTexture(string name)
         {
             const int size = 512;
             var albedo = new Color[size * size];
-            var height = new float[size * size];
             Color baseColor = Hex("#2C2C2A"), patch = Hex("#1F1F1E"), line = Hex("#8A8676"), dirt = Hex("#3A3024");
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
@@ -234,9 +234,8 @@ namespace DeadSignal.Editor
                 c = Color.Lerp(c, dirt * (0.8f + fine * 0.4f), crumble);
                 if (isCrack) c *= 0.35f;
                 albedo[y * size + x] = c;
-                height[y * size + x] = fine * 0.3f - (isCrack ? 0.5f : 0f) - patchMask * 0.05f - crumble * 0.2f;
             }
-            return (SaveTexture(name, albedo, size), SaveNormal(name + "_N", height, size, 4f));
+            return SaveTexture(name, albedo, size);
         }
 
         // ───────────────────────────── Растительность ─────────────────────────────
@@ -768,15 +767,20 @@ namespace DeadSignal.Editor
             RenderSettings.fogDensity = 0.024f;
             RenderSettings.fogColor = FogColor;
 
-            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(GeneratedPath + "/ForestNightVolume.asset");
-            if (profile != null)
-            {
-                var volume = new GameObject("Night Post Processing").AddComponent<Volume>();
-                volume.transform.SetParent(world, false);
-                volume.isGlobal = true;
-                volume.priority = 1f;
-                volume.sharedProfile = profile;
-            }
+            AddDriveVolume(world, "Night Post Processing", "ForestNightVolume", 1f);
+            AddDriveVolume(world, "Drive Bloom", "DriveBloomVolume", 2f);
+        }
+
+        private static void AddDriveVolume(Transform world, string name, string profileName, float priority)
+        {
+            var profile = Load<VolumeProfile>(GeneratedPath + "/" + profileName + ".asset");
+            if (profile == null) return;
+
+            var volume = new GameObject(name).AddComponent<Volume>();
+            volume.transform.SetParent(world, false);
+            volume.isGlobal = true;
+            volume.priority = priority;
+            volume.sharedProfile = profile;
         }
     }
 }
