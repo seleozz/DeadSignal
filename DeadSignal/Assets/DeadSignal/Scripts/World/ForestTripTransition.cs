@@ -17,20 +17,30 @@ namespace DeadSignal
     {
         public const string ForestSceneName = "Forest";
         private const string ForestScenePath = "Assets/DeadSignal/Scenes/Forest.unity";
+        public const string DriveSceneName = "Drive";
+        private const string DriveScenePath = "Assets/DeadSignal/Scenes/Drive.unity";
+
+        /// <summary>Есть ли сцена поездки на машине (тогда сначала едем, а лес — после неё).</summary>
+        private static bool HasDrive =>
+            Application.CanStreamedLevelBeLoaded(DriveSceneName)
+#if UNITY_EDITOR
+            || System.IO.File.Exists(DriveScenePath)
+#endif
+            ;
 
         private static readonly string[] Lines =
         {
             "Сборы заняли двадцать минут.",
             "Телефон, пауэрбанк, фонарь, немного еды.",
-            "Последняя электричка. Потом попутка до старой лесовозной дороги.",
-            "Водитель так и не спросил, зачем мне туда ночью.",
+            "Сосед одолжил свою старую машину.",
+            "Даже не спросил, зачем мне ночью в заповедник.",
         };
 
         private static ForestTripTransition active;
 
         private CanvasGroup blackout;
         private CanvasGroup textGroup;
-        private TextMeshProUGUI caption;
+        private TextMeshProUGUI caption, titleText;
         private CanvasGroup titleGroup;
         private RectTransform sweep;
         private CanvasGroup sweepGroup;
@@ -79,7 +89,9 @@ namespace DeadSignal
             yield return Fade(blackout, 0f, 1f, 1.6f);
             Cursor.visible = false;
 
-            AsyncOperation load = LoadForest();
+            bool drive = HasDrive;
+            if (drive) titleText.text = "ЛЕСОВОЗНАЯ ДОРОГА";
+            AsyncOperation load = drive ? LoadDrive() : LoadForest();
             if (load == null)
             {
                 Debug.LogError($"[ForestTripTransition] Сцена «{ForestSceneName}» не добавлена в Build Settings. Запусти DeadSignal → Add Scenes To Build.");
@@ -115,6 +127,18 @@ namespace DeadSignal
             yield return Fade(titleGroup, 1f, 0f, 0.9f);
             yield return Fade(blackout, 1f, 0f, 2.2f);
             Finish();
+        }
+
+        private static AsyncOperation LoadDrive()
+        {
+            if (Application.CanStreamedLevelBeLoaded(DriveSceneName))
+                return SceneManager.LoadSceneAsync(DriveSceneName, LoadSceneMode.Single);
+#if UNITY_EDITOR
+            return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                DriveScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+#else
+            return null;
+#endif
         }
 
         private static AsyncOperation LoadForest()
@@ -220,6 +244,7 @@ namespace DeadSignal
             titleGroup = Group(blackout.transform, "Title");
             titleGroup.alpha = 0f;
             var title = Label(titleGroup.transform, "Title", "ЗАБРОШЕННЫЙ ЛЕС", 74f, new Color32(235, 233, 222, 255), font, FontStyles.Normal);
+            titleText = title;
             title.characterSpacing = 18f;
             title.rectTransform.anchoredPosition = new Vector2(0f, 30f);
             var subtitle = Label(titleGroup.transform, "Subtitle", "<color=#E0383A>●</color>  LIVE  ·  23:47", 30f,

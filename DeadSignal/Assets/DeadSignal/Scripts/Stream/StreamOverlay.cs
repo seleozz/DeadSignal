@@ -10,13 +10,17 @@ namespace DeadSignal
     /// сообщает чату о действиях героя (подобрал, выкинул, выключил фонарь, ранен...).
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(FirstPersonController))]
     public sealed class StreamOverlay : MonoBehaviour
     {
         private const int ChatLines = 7;
         private const float ChatLifetime = 22f;
 
         [SerializeField, Min(1f)] private float cabinRadius = 4.5f;
+
+        /// <summary>Эфир идёт из машины (другие реплики чата).</summary>
+        public bool Driving { get; set; }
+        /// <summary>Спрятать интерфейс (катсцены).</summary>
+        public bool ForceHidden { get; set; }
 
         private FirstPersonController player;
         private Flashlight flashlight;
@@ -48,7 +52,7 @@ namespace DeadSignal
             inventory = GetComponent<PlayerInventory>();
             GameObject cabinObject = GameObject.Find("Forester Cabin");
             cabin = cabinObject != null ? cabinObject.transform : null;
-            StreamState.Begin();
+            StreamState.Begin(player == null);
             BuildUi();
 
             audioSource = gameObject.AddComponent<AudioSource>();
@@ -103,8 +107,9 @@ namespace DeadSignal
             {
                 Dark = !inCabin,
                 FlashlightOn = flashlight != null && flashlight.IsOn,
-                Sprinting = player.IsSprinting,
-                Exhausted = player.IsExhausted,
+                Sprinting = player != null && player.IsSprinting,
+                Exhausted = player != null && player.IsExhausted,
+                Driving = Driving,
                 InCabin = inCabin,
                 LowHealth = health != null && health.Status != PlayerHealth.HealthStatus.Fine,
                 PhoneOpen = phone != null && phone.IsOpen,
@@ -114,7 +119,7 @@ namespace DeadSignal
             StreamState.Tick(Time.unscaledDeltaTime, context);
             DetectEvents(inCabin);
 
-            bool hidden = player.IsInputBlocked || (health != null && health.IsDead);
+            bool hidden = ForceHidden || (player != null && player.IsInputBlocked) || (health != null && health.IsDead);
             group.alpha = Mathf.MoveTowards(group.alpha, hidden ? 0f : 1f, Time.unscaledDeltaTime * 5f);
             chatGroup.alpha = Mathf.MoveTowards(chatGroup.alpha, context.PhoneOpen ? 0f : 1f, Time.unscaledDeltaTime * 6f);
 

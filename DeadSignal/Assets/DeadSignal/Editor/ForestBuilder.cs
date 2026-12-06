@@ -96,7 +96,7 @@ namespace DeadSignal.Editor
         }
 
         /// <summary>Комната стримера — первая сцена, лес — вторая (нужно для перехода между сценами).</summary>
-        [MenuItem("DeadSignal/Add Scenes To Build (Room → Forest)")]
+        [MenuItem("DeadSignal/Add Scenes To Build (Room → Drive → Forest)")]
         public static void EnsureBuildScenes()
         {
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
@@ -107,7 +107,8 @@ namespace DeadSignal.Editor
                     scenes.Insert(Mathf.Min(index, scenes.Count), new EditorBuildSettingsScene(scenePath, true));
             }
             Place(RoomScenePath, 0);
-            Place(ScenePath, 1);
+            Place(DriveScenePath, 1);
+            Place(ScenePath, 2);
             EditorBuildSettings.scenes = scenes.ToArray();
         }
 

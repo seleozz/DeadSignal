@@ -23,7 +23,7 @@ namespace DeadSignal
 
         public struct Context
         {
-            public bool Dark, FlashlightOn, Sprinting, Exhausted, InCabin, LowHealth, PhoneOpen;
+            public bool Dark, FlashlightOn, Sprinting, Exhausted, InCabin, LowHealth, PhoneOpen, Driving;
             public int Day;
         }
 
@@ -73,7 +73,10 @@ namespace DeadSignal
             DonationReceived = null;
         }
 
-        public static void Begin()
+        public static void Begin() => Begin(false);
+
+        /// <summary>Начать эфир. driving — эфир стартует в машине по дороге в лес.</summary>
+        public static void Begin(bool driving)
         {
             if (started) return;
             started = true;
@@ -83,6 +86,13 @@ namespace DeadSignal
             nextChat = 1.5f;
             nextDonation = 15f;
             nextViewerStep = 1f;
+            if (driving)
+            {
+                Add("SYSTEM", "Трансляция продолжается с телефона.", Kind.System);
+                Add("Max228", "о, едем!");
+                Add("Lera", "пристегнись хоть");
+                return;
+            }
             Add("SYSTEM", "Трансляция продолжается с телефона.", Kind.System);
             Add("Max228", "о, лес! погнали");
             Add("Lera", "темно капец");
@@ -202,6 +212,23 @@ namespace DeadSignal
 
         private static void Bump(float amount) => spike = Mathf.Min(0.6f, spike + amount);
 
+        /// <summary>Скачок онлайна (драма, удачный ответ чату и т.п.).</summary>
+        public static void Hype(float amount) => Bump(amount);
+
+        /// <summary>Сообщение в чат от конкретного ника (для сценарных реплик).</summary>
+        public static void Post(string nick, string text, Kind kind = Kind.Normal)
+        {
+            if (!started) Begin();
+            Add(nick, text, kind);
+        }
+
+        /// <summary>Сообщение в чат от случайного зрителя.</summary>
+        public static void PostRandom(string text)
+        {
+            if (!started) Begin();
+            Say(text);
+        }
+
         // ───────────────────────────── Реплики ─────────────────────────────
 
         private static readonly string[] Nicks =
@@ -218,6 +245,13 @@ namespace DeadSignal
             "покажи небо", "где ты будешь спать?", "я бы уже домой уехал", "лайк кто с телефона", "это реально лес из легенды?",
             "погнали глубже", "ты точно запомнил дорогу?", "у меня мурашки", "кто-нибудь клипайте", "стрим огонь",
             "налево посмотри", "что за звук был?", "Мира, банни спамеров плз", "чат, не пугайте его", "иди по тропе"
+        };
+
+        private static readonly string[] DriveLines =
+        {
+            "смотри на дорогу", "не гони", "музыку включи", "сколько ещё ехать?", "фары дальние вруби", "деревья как стены",
+            "дорога бесконечная", "навигатор что говорит?", "чья тачка?", "я бы уже развернулся", "ремень пристегни",
+            "в зеркало глянь", "а бензина хватит?", "лес какой-то слишком густой", "кто-нибудь знает где это?"
         };
 
         private static readonly string[] DarkLines = { "ВКЛЮЧИ ФОНАРЬ", "ничего не видно чел", "фонарь!!", "чёрный экран у всех?", "ты где вообще" };
@@ -245,7 +279,8 @@ namespace DeadSignal
             }
 
             string[] pool = General;
-            if (context.Dark && !context.FlashlightOn && random.NextDouble() < 0.6) pool = DarkLines;
+            if (context.Driving) pool = random.NextDouble() < 0.6 ? DriveLines : General;
+            else if (context.Dark && !context.FlashlightOn && random.NextDouble() < 0.6) pool = DarkLines;
             else if (context.Sprinting && random.NextDouble() < 0.55) pool = SprintLines;
             else if (context.LowHealth && random.NextDouble() < 0.5) pool = HurtLines;
             else if (context.InCabin && random.NextDouble() < 0.45) pool = CabinLines;
