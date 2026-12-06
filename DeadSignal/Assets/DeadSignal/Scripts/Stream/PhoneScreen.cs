@@ -19,8 +19,8 @@ namespace DeadSignal
 
         [SerializeField] private Key toggleKey = Key.Q;
         [SerializeField, Range(0f, 1f)] private float startBattery = 0.64f;
-        [Tooltip("Сколько секунд на 1% заряда с включённым / выключенным экраном.")]
-        [SerializeField] private Vector2 secondsPerPercent = new Vector2(45f, 200f);
+        [Tooltip("Сколько секунд на 1% заряда с включённым / выключенным экраном. Сел — стрим оборвался — смерть.")]
+        [SerializeField] private Vector2 secondsPerPercent = new Vector2(5f, 9f);
 
         private FirstPersonController player;
         private PlayerHealth health;
@@ -74,7 +74,7 @@ namespace DeadSignal
             }
 
             float dt = Time.unscaledDeltaTime;
-            battery = Mathf.Max(0.01f, battery - dt / (open ? secondsPerPercent.x : secondsPerPercent.y) * 0.01f);
+            DrainBattery();
 
             slide = Mathf.MoveTowards(slide, open && !blocked ? 1f : 0f, dt * 4.5f);
             canvas.enabled = slide > 0f;
@@ -85,6 +85,48 @@ namespace DeadSignal
             body.anchoredPosition = new Vector2(-70f + shake, Mathf.Lerp(-Height - 40f, 30f, ease));
             body.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(-8f, -2f, ease));
             Refresh();
+        }
+
+        /// <summary>Подзарядить телефон (0..1), например батарейками.</summary>
+        public void Charge(float amount)
+        {
+            battery = Mathf.Clamp01(battery + amount);
+            warned = WarnLevelFor(battery);
+            shakeUntil = Time.unscaledTime + 0.3f;
+        }
+
+        private static readonly float[] WarnLevels = { 0.3f, 0.15f, 0.05f };
+        private int warned;
+
+        private static int WarnLevelFor(float value)
+        {
+            int level = 0;
+            foreach (float threshold in WarnLevels) if (value <= threshold) level++;
+            return level;
+        }
+
+        private void DrainBattery()
+        {
+            if (health != null && health.IsDead) return;
+            // Игровое время: пока игра на паузе (инвентарь), телефон не садится.
+            battery -= Time.deltaTime / (open ? secondsPerPercent.x : secondsPerPercent.y) * 0.01f;
+            int level = WarnLevelFor(battery);
+            if (level > warned)
+            {
+                warned = level;
+                player.ShowThought(level switch
+                {
+                    1 => "Телефон на 30%. Надо искать батарейки.",
+                    2 => "15%... Если он сядет — стрим оборвётся. Нельзя.",
+                    _ => "5%! Батарейки, срочно!",
+                }, 3f);
+                StreamState.React(StreamState.Event.LowBattery, Mathf.CeilToInt(battery * 100f).ToString());
+            }
+            if (battery > 0f) return;
+            battery = 0f;
+            open = false;
+            if (health != null)
+                health.Kill("СТРИМ ОКОНЧЕН", "Телефон сел. Трансляция оборвалась — и лес больше не ждёт.");
         }
 
         private void Refresh()

@@ -116,6 +116,7 @@ namespace DeadSignal
                 if (player.GetComponent<PhoneScreen>() == null) player.gameObject.AddComponent<PhoneScreen>();
                 if (player.GetComponent<StreamOverlay>() == null) player.gameObject.AddComponent<StreamOverlay>();
                 if (player.GetComponent<ForestMap>() == null) player.gameObject.AddComponent<ForestMap>();
+                if (player.GetComponent<ForestWildlife>() == null) player.gameObject.AddComponent<ForestWildlife>();
             }
             else
                 return;

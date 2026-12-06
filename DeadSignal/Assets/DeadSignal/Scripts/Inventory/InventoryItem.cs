@@ -26,6 +26,8 @@ namespace DeadSignal
         [SerializeField, Min(0f)] private float healAmount;
         [Tooltip("Сколько выносливости восстанавливает, 0..1.")]
         [SerializeField, Range(0f, 1f)] private float staminaRestore;
+        [Tooltip("Сколько заряда телефона даёт, 0..1 (батарейки).")]
+        [SerializeField, Range(0f, 1f)] private float phoneCharge;
         [SerializeField] private bool consumeOnUse = true;
         [SerializeField] private string useThought;
 
@@ -42,7 +44,9 @@ namespace DeadSignal
         public bool ConsumeOnUse => consumeOnUse;
         public string UseThought => useThought;
         public Vector3 PreviewRotation => previewRotation;
-        public bool IsUsable => healAmount > 0f || staminaRestore > 0f;
+        /// <summary>Заряд телефона. У старого ассета «Batteries» поле пустое — тогда 35%.</summary>
+        public float PhoneCharge => phoneCharge > 0f ? phoneCharge : name == "Batteries" ? 0.35f : 0f;
+        public bool IsUsable => healAmount > 0f || staminaRestore > 0f || PhoneCharge > 0f;
 
         public string CategoryName => category switch
         {

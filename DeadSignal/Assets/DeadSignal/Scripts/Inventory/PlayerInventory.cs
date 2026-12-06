@@ -121,6 +121,22 @@ namespace DeadSignal
             if (!item.IsUsable)
                 return item.Category == ItemCategory.KeyItem ? "Это лучше не выбрасывать." : "Пока не пригодится.";
 
+            if (item.PhoneCharge > 0f)
+            {
+                var phone = GetComponent<PhoneScreen>();
+                if (phone == null) return "Заряжать тут нечего.";
+                if (phone.Battery >= 0.99f) return "Телефон и так заряжен.";
+                phone.Charge(item.PhoneCharge);
+                if (item.ConsumeOnUse)
+                {
+                    slot.Count--;
+                    if (slot.Count <= 0) slots.RemoveAt(index);
+                }
+                Used?.Invoke(item);
+                Changed?.Invoke();
+                return $"Подключил батарейки через переходник. Телефон: {Mathf.RoundToInt(phone.Battery * 100f)}%.";
+            }
+
             bool needsHealth = item.HealAmount > 0f && health != null && health.Current < health.Max;
             bool needsStamina = item.StaminaRestore > 0f && player.Stamina < 0.999f;
 

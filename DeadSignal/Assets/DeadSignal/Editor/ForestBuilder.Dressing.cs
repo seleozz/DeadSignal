@@ -86,23 +86,26 @@ namespace DeadSignal.Editor
         private void PaintDetails()
         {
             TerrainData data = terrain.terrainData;
-            Texture2D grass = DetailTexture("DetailGrass", Hex("#3E4A2A"), Hex("#6F7444"), blades: 34, fern: false, seed: 1);
-            Texture2D dryGrass = DetailTexture("DetailDryGrass", Hex("#4E4430"), Hex("#8A7650"), blades: 26, fern: false, seed: 2);
-            Texture2D fern = DetailTexture("DetailFern", Hex("#1F3020"), Hex("#4A6338"), blades: 7, fern: true, seed: 3);
+            // Настоящая 3D-трава: пучки изогнутых травинок (меш), а не плоские картинки.
+            GameObject grass = GrassPrefab("GrassClump", Hex("#1E2614"), Hex("#5C6A3A"), blades: 16, minH: 0.28f, maxH: 0.62f, seed: 11);
+            GameObject dryGrass = GrassPrefab("GrassClumpDry", Hex("#2A2416"), Hex("#7A6A44"), blades: 13, minH: 0.25f, maxH: 0.55f, seed: 12);
+            GameObject shortGrass = GrassPrefab("GrassShort", Hex("#1A2112"), Hex("#4A5632"), blades: 22, minH: 0.1f, maxH: 0.22f, seed: 13);
+            GameObject fern = FernPrefab("FernClump", Hex("#14200F"), Hex("#3E5A2C"), fronds: 8, seed: 14);
 
             data.detailPrototypes = new[]
             {
-                Detail(grass, 0.5f, 0.9f, 0.35f, 0.75f, Hex("#5E6B44"), Hex("#6E6040")),
-                Detail(dryGrass, 0.5f, 0.8f, 0.3f, 0.6f, Hex("#7A6A4A"), Hex("#5E5236")),
-                Detail(fern, 0.7f, 1.2f, 0.45f, 0.8f, Hex("#3E5636"), Hex("#4F5A34")),
+                MeshDetail(grass, 0.8f, 1.3f, 0.75f, 1.35f),
+                MeshDetail(dryGrass, 0.8f, 1.25f, 0.7f, 1.2f),
+                MeshDetail(fern, 0.75f, 1.3f, 0.7f, 1.25f),
+                MeshDetail(shortGrass, 0.9f, 1.5f, 0.8f, 1.4f),
             };
 
             Vector3 size = data.size, origin = terrain.transform.position;
             int resolution = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.RoundToInt(size.x)), 256, 2048);
             data.SetDetailResolution(resolution, 32);
             data.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
-            var layers = new int[3][,];
-            for (int l = 0; l < 3; l++) layers[l] = new int[resolution, resolution];
+            var layers = new int[4][,];
+            for (int l = 0; l < 4; l++) layers[l] = new int[resolution, resolution];
 
             for (int y = 0; y < resolution; y++)
             for (int x = 0; x < resolution; x++)
@@ -118,18 +121,21 @@ namespace DeadSignal.Editor
                 float dry = Mathf.PerlinNoise(p.x * 0.08f + 40f, p.y * 0.08f);
                 float clearingBoost = Vector2.Distance(p, clearing) < ClearingRadius ? 1.5f : 1f;
 
-                float grassDensity = edge * Mathf.SmoothStep(0.25f, 0.75f, meadow) * (0.4f + clump) * 3f * clearingBoost;
-                layers[dry > 0.55f ? 1 : 0][y, x] = Mathf.RoundToInt(grassDensity + Hash01(x * 7919 + y * 104729) * 0.6f);
-                float fernDensity = edge * Mathf.SmoothStep(0.55f, 0.8f, Mathf.PerlinNoise(p.x * 0.07f + 90f, p.y * 0.07f + 20f));
-                layers[2][y, x] = Hash01(x * 31 + y * 7717) < fernDensity * 0.35f ? 1 : 0;
+                float grassDensity = edge * Mathf.SmoothStep(0.15f, 0.7f, meadow) * (0.5f + clump) * 3.2f * clearingBoost;
+                layers[dry > 0.55f ? 1 : 0][y, x] = Mathf.RoundToInt(grassDensity + Hash01(x * 7919 + y * 104729) * 0.8f);
+                // Низкая трава — почти везде, чтобы земля не была голой.
+                float shortDensity = Mathf.Lerp(0.4f, 1f, edge) * (0.6f + clump) * 1.6f;
+                layers[3][y, x] = Mathf.RoundToInt(shortDensity + Hash01(x * 613 + y * 2851) * 0.7f);
+                float fernDensity = edge * Mathf.SmoothStep(0.5f, 0.78f, Mathf.PerlinNoise(p.x * 0.07f + 90f, p.y * 0.07f + 20f));
+                layers[2][y, x] = Hash01(x * 31 + y * 7717) < fernDensity * 0.5f ? 1 : 0;
             }
-            for (int l = 0; l < 3; l++) data.SetDetailLayer(0, 0, l, layers[l]);
+            for (int l = 0; l < 4; l++) data.SetDetailLayer(0, 0, l, layers[l]);
 
             data.wavingGrassStrength = 0.25f;
             data.wavingGrassAmount = 0.3f;
             data.wavingGrassSpeed = 0.35f;
             data.wavingGrassTint = Hex("#8A8A80");
-            terrain.detailObjectDistance = 70f;
+            terrain.detailObjectDistance = 55f;
             terrain.detailObjectDensity = 1f;
             EditorUtility.SetDirty(data);
         }
@@ -149,6 +155,173 @@ namespace DeadSignal.Editor
                 healthyColor = healthy,
                 dryColor = dry,
             };
+        }
+
+        private static DetailPrototype MeshDetail(GameObject prefab, float minWidth, float maxWidth, float minHeight, float maxHeight)
+        {
+            return new DetailPrototype
+            {
+                prototype = prefab,
+                usePrototypeMesh = true,
+                renderMode = DetailRenderMode.VertexLit,
+                useInstancing = true,
+                minWidth = minWidth,
+                maxWidth = maxWidth,
+                minHeight = minHeight,
+                maxHeight = maxHeight,
+                noiseSpread = 0.4f,
+                healthyColor = Color.white,
+                dryColor = new Color(0.85f, 0.82f, 0.72f),
+                alignToGround = 0.6f,
+            };
+        }
+
+        /// <summary>Градиент от тёмного корня к светлому кончику (+ светлая жилка по центру).</summary>
+        private static Material FoliageMaterial(string name, Color root, Color tip, int seed)
+        {
+            const int size = 64;
+            var pixels = new Color[size * size];
+            var random = new System.Random(seed);
+            for (int y = 0; y < size; y++)
+            {
+                float t = y / (size - 1f);
+                Color row = Color.Lerp(root, tip, Mathf.SmoothStep(0f, 1f, t));
+                for (int x = 0; x < size; x++)
+                {
+                    float rib = 1f - Mathf.Abs(x / (size - 1f) - 0.5f) * 2f;
+                    float n = 0.92f + (float)random.NextDouble() * 0.12f;
+                    pixels[y * size + x] = row * (n + rib * 0.08f);
+                }
+            }
+            Texture2D texture = SaveTexture(name + "_Albedo", pixels, size);
+            if (AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(texture)) is TextureImporter importer && importer.wrapMode != TextureWrapMode.Clamp)
+            {
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+                texture = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GetAssetPath(texture));
+            }
+            return MaterialAsset(name, Color.white, texture, null, smoothness: 0.12f, doubleSided: true);
+        }
+
+        private static GameObject FoliagePrefab(string name, Mesh mesh, Material material)
+        {
+            var go = new GameObject(name);
+            go.AddComponent<MeshFilter>().sharedMesh = SaveMesh(mesh);
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = true;
+            return Save(go, name);
+        }
+
+        /// <summary>Пучок изогнутых сужающихся травинок. Нормали смотрят вверх — трава освещается мягко, без «картонных» граней.</summary>
+        private static GameObject GrassPrefab(string name, Color root, Color tip, int blades, float minH, float maxH, int seed)
+        {
+            var random = new System.Random(seed);
+            float R() => (float)random.NextDouble();
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            const int segments = 4;
+
+            for (int b = 0; b < blades; b++)
+            {
+                float angle = R() * Mathf.PI * 2f, radius = Mathf.Sqrt(R()) * 0.12f;
+                var basePos = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                float yaw = R() * Mathf.PI * 2f;
+                var dir = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
+                var side = new Vector3(-dir.z, 0f, dir.x);
+                float h = Mathf.Lerp(minH, maxH, R());
+                float w = 0.008f + R() * 0.009f;
+                float lean = 0.05f + R() * 0.2f, bend = 0.15f + R() * 0.35f;
+                Vector3 normal = (dir * 0.45f + Vector3.up).normalized;
+
+                int start = vertices.Count;
+                for (int s = 0; s <= segments; s++)
+                {
+                    float t = s / (float)segments;
+                    Vector3 p = basePos + dir * ((lean * t + bend * t * t) * h) + Vector3.up * (h * t * (1f - 0.18f * t * t));
+                    float half = w * (1f - t * 0.85f);
+                    if (s == segments)
+                    {
+                        vertices.Add(p); normals.Add(normal); uvs.Add(new Vector2(0.5f, 1f));
+                        break;
+                    }
+                    vertices.Add(p - side * half); normals.Add(normal); uvs.Add(new Vector2(0f, t));
+                    vertices.Add(p + side * half); normals.Add(normal); uvs.Add(new Vector2(1f, t));
+                }
+                for (int s = 0; s < segments - 1; s++)
+                {
+                    int i = start + s * 2;
+                    triangles.AddRange(new[] { i, i + 2, i + 1, i + 1, i + 2, i + 3 });
+                }
+                int last = start + (segments - 1) * 2;
+                triangles.AddRange(new[] { last, last + 2, last + 1 });
+            }
+
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            return FoliagePrefab(name, mesh, FoliageMaterial(name, root, tip, seed));
+        }
+
+        /// <summary>Куст папоротника: изогнутые вайи с парными листочками.</summary>
+        private static GameObject FernPrefab(string name, Color root, Color tip, int fronds, int seed)
+        {
+            var random = new System.Random(seed);
+            float R() => (float)random.NextDouble();
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+
+            void Tri(Vector3 a, Vector3 b, Vector3 c, float va, float vb, float vc, Vector3 n)
+            {
+                int i = vertices.Count;
+                vertices.Add(a); vertices.Add(b); vertices.Add(c);
+                normals.Add(n); normals.Add(n); normals.Add(n);
+                uvs.Add(new Vector2(0.5f, va)); uvs.Add(new Vector2(0.5f, vb)); uvs.Add(new Vector2(1f, vc));
+                triangles.Add(i); triangles.Add(i + 1); triangles.Add(i + 2);
+            }
+
+            for (int f = 0; f < fronds; f++)
+            {
+                float yaw = (f + R() * 0.6f) / fronds * Mathf.PI * 2f;
+                var dir = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
+                var side = new Vector3(-dir.z, 0f, dir.x);
+                float length = 0.45f + R() * 0.3f, rise = 0.32f + R() * 0.15f;
+                Vector3 Spine(float t) => dir * (length * t) + Vector3.up * (Mathf.Sin(t * Mathf.PI * 0.85f) * rise * length + 0.02f);
+                Vector3 normal = (Vector3.up + dir * 0.2f).normalized;
+
+                const int leaves = 12;
+                for (int l = 0; l < leaves; l++)
+                {
+                    float t0 = l / (float)leaves, t1 = (l + 1f) / leaves;
+                    Vector3 a = Spine(t0), b = Spine(t1);
+                    // Стебель.
+                    Vector3 stem = side * 0.004f;
+                    Tri(a - stem, b, a + stem, t0 * 0.6f, t1 * 0.6f, t0 * 0.6f, normal);
+                    if (t0 < 0.08f) continue;
+                    float leaf = length * 0.22f * Mathf.Pow(1f - t0, 0.7f) * (0.85f + R() * 0.3f);
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Vector3 tipPoint = a + side * (s * leaf) + dir * (leaf * 0.35f) - Vector3.up * (leaf * 0.25f);
+                        Tri(a, b, tipPoint, 0.3f + t0 * 0.6f, 0.3f + t1 * 0.6f, 0.4f + t0 * 0.6f, normal);
+                    }
+                }
+            }
+
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            return FoliagePrefab(name, mesh, FoliageMaterial(name, root, tip, seed));
         }
 
         /// <summary>Пучок травинок или лист папоротника на прозрачном фоне.</summary>

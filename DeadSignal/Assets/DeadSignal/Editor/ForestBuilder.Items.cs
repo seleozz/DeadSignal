@@ -27,8 +27,9 @@ namespace DeadSignal.Editor
                 "Армейская аптечка. Кто-то принёс её в этот дом — и так и не воспользовался.\n\n<color=#8A9094>Полностью восстанавливает здоровье.</color>",
                 ItemCategory.Medicine, 1, heal: 100f, thought: "Почти как новенький.");
             batteriesItem = ItemAsset("Batteries", "Батарейки",
-                "Две пальчиковые батарейки. Фонарик рано или поздно сядет.",
-                ItemCategory.Tools, 4);
+                "Две пальчиковые батарейки. Через самодельный переходник ими можно подзарядить телефон.\n" +
+                "Если телефон сядет — стрим оборвётся.\n\n<color=#8A9094>+35% заряда телефона.</color>",
+                ItemCategory.Tools, 6, thought: "Подключил батарейки. Живём.", phoneCharge: 0.35f);
             noteItem = ItemAsset("ForesterNote", "Записка лесничего",
                 "«Если услышишь, как тебя зовут по нику, — не отвечай.\n" +
                 "Если тропа снова вывела к дереву с красной лентой — не иди той же дорогой.\n" +
@@ -45,7 +46,7 @@ namespace DeadSignal.Editor
         }
 
         private static InventoryItem ItemAsset(string id, string displayName, string description, ItemCategory category, int maxStack,
-            float heal = 0f, float stamina = 0f, string thought = "", Vector3? preview = null)
+            float heal = 0f, float stamina = 0f, string thought = "", Vector3? preview = null, float phoneCharge = 0f)
         {
             string assetPath = ItemsPath + "/" + id + ".asset";
             var item = AssetDatabase.LoadAssetAtPath<InventoryItem>(assetPath);
@@ -61,6 +62,7 @@ namespace DeadSignal.Editor
             data.FindProperty("maxStack").intValue = maxStack;
             data.FindProperty("healAmount").floatValue = heal;
             data.FindProperty("staminaRestore").floatValue = stamina;
+            data.FindProperty("phoneCharge").floatValue = phoneCharge;
             data.FindProperty("consumeOnUse").boolValue = true;
             data.FindProperty("useThought").stringValue = thought;
             data.FindProperty("previewRotation").vector3Value = preview ?? new Vector3(-18f, 30f, 0f);

@@ -27,7 +27,7 @@ namespace DeadSignal
             public int Day;
         }
 
-        public enum Event { ItemPicked, ItemUsed, ItemDropped, FlashlightOn, FlashlightOff, Hurt, Slept, EnteredCabin, MapOpened }
+        public enum Event { ItemPicked, ItemUsed, ItemDropped, FlashlightOn, FlashlightOff, Hurt, Slept, EnteredCabin, MapOpened, LowBattery, OwlSeen, OwlFled, BirdsPassed, TwigSnap }
 
         private const int MaxMessages = 60;
         private static readonly List<Message> chat = new();
@@ -171,6 +171,27 @@ namespace DeadSignal
                     break;
                 case Event.EnteredCabin:
                     Say(Pick("о, домик", "чей это дом??", "там кто-то живёт?", "не заходи туда"));
+                    Bump(0.08f);
+                    break;
+                case Event.LowBattery:
+                    Say(Pick($"у тебя {detail}% заряда!!", "ТЕЛЕФОН САДИТСЯ", "найди батарейки срочно", "если сядешь — мы тебя потеряем"));
+                    Say(Pick("в домике были батарейки", "посмотри на пеньках у тропы", "заряди телефон чел"));
+                    if (detail == "5") Add("???", "дай ему сесть", Kind.Creepy);
+                    Bump(0.1f);
+                    break;
+                case Event.OwlSeen:
+                    if (random.NextDouble() < 0.6) Say(Pick("СОВА", "сова смотрит прямо в камеру", "глаза светятся...", "она за тобой следит", "угугу"));
+                    if (random.NextDouble() < 0.15) Add("???", "это не сова", Kind.Creepy);
+                    Bump(0.04f);
+                    break;
+                case Event.OwlFled:
+                    Say(Pick("испугал птичку", "фух, это просто сова", "я подпрыгнул", "крылья слышали??"));
+                    break;
+                case Event.BirdsPassed:
+                    if (random.NextDouble() < 0.5) Say(Pick("птицы ночью??", "откуда они летят", "они улетают отсюда. может и тебе?", "стая прошла"));
+                    break;
+                case Event.TwigSnap:
+                    Say(Pick("ЧТО ЭТО БЫЛО", "кто-то наступил на ветку", "сзади!!", "ты слышал?", "это не ты"));
                     Bump(0.08f);
                     break;
                 case Event.MapOpened:

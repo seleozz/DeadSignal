@@ -149,7 +149,10 @@ namespace DeadSignal.Editor
             EditorUtility.DisplayProgressBar("DeadSignal", "Сажаем деревья...", 0.6f);
             Scatter(Group("Trees", generated), trees, TreeSpacing, half + 18f, PathClearance, 0.8f, 1.25f, 4f, -0.2f, 1600);
             EditorUtility.DisplayProgressBar("DeadSignal", "Кусты...", 0.75f);
-            Scatter(Group("Bushes", generated), bushes, BushSpacing, half, 1.8f, 0.6f, 1.4f, 0f, -0.1f, 1500);
+            // Подлесок: молодые ёлки между взрослыми — лес выглядит живым и многоярусным.
+            Scatter(Group("Young Trees", generated), trees, 2.6f, half, 2.5f, 0.22f, 0.5f, 3f, -0.1f, 550);
+            Scatter(Group("Bushes", generated), bushes, BushSpacing, half, 1.8f, 0.6f, 1.4f, 0f, -0.1f, 2200);
+            Scatter(Group("Fallen Branches", generated), BuildBranchPrefabs(), 1.6f, half, 1.6f, 0.7f, 1.3f, 0f, 0f, 320, randomTilt: false);
             EditorUtility.DisplayProgressBar("DeadSignal", "Камни и брёвна...", 0.85f);
             Scatter(Group("Rocks", generated), new List<GameObject> { rockPrefab }, 2.5f, half, 2.5f, 0.35f, 1.3f, 0f, -0.15f, 140);
             Scatter(Group("Boulders", generated), new List<GameObject> { boulderPrefab }, 6f, half, 4f, 0.7f, 1.3f, 0f, -0.4f, 16);
@@ -520,6 +523,32 @@ namespace DeadSignal.Editor
             return Save(log, "FallenLog");
         }
 
+        /// <summary>Валежник: пара сухих веток крест-накрест (без коллайдера — просто под ногами).</summary>
+        private List<GameObject> BuildBranchPrefabs()
+        {
+            var result = new List<GameObject>();
+            for (int v = 0; v < 3; v++)
+            {
+                var root = new GameObject("FallenBranches" + (v + 1));
+                int count = 2 + v;
+                for (int i = 0; i < count; i++)
+                {
+                    float length = Range(0.6f, 1.5f), thick = Range(0.025f, 0.05f);
+                    var branch = Primitive(PrimitiveType.Cylinder, root.transform, "Branch",
+                        new Vector3(Range(-0.3f, 0.3f), thick, Range(-0.3f, 0.3f)), new Vector3(thick * 2f, length * 0.5f, thick * 2f),
+                        i % 2 == 0 ? deadWood : bark, keepCollider: false);
+                    branch.transform.localRotation = Quaternion.Euler(Range(-6f, 6f), Range(0f, 180f), 90f);
+                    var twig = Primitive(PrimitiveType.Cylinder, branch.transform, "Twig", new Vector3(0f, Range(-0.2f, 0.3f), 0.6f),
+                        new Vector3(0.5f, 0.25f, 0.5f), deadWood, keepCollider: false);
+                    twig.transform.localRotation = Quaternion.Euler(Range(30f, 60f), 0f, 0f);
+                }
+                foreach (var renderer in root.GetComponentsInChildren<Renderer>()) renderer.shadowCastingMode = ShadowCastingMode.Off;
+                AddCullLod(root, 0.03f);
+                result.Add(Save(root, "FallenBranches" + (v + 1)));
+            }
+            return result;
+        }
+
         /// <summary>Создаёт объект-обёртку над моделью: подставляет материалы, нормализует размер, ставит основание в 0.</summary>
         private static GameObject ModelPrefab(string name, GameObject source, float targetSize, Func<Renderer, Material> material,
             bool normalizeLargestAxis = false, bool uprightTrees = true)
@@ -696,6 +725,24 @@ namespace DeadSignal.Editor
             // 3. Консервы дальше по тропе.
             Vector3 stump2 = Stump(parent, path[path.Count / 4] + new Vector2(2.3f, -0.4f));
             Pickup(parent, stump2, foodItem, 1, "Тушёнка. Срок годности... три года назад. Кто-то здесь уже был?");
+
+            // Батарейки для телефона — вдоль тропы, на пеньках (в траве их было бы не найти).
+            var batterySpots = new (float along, float side, string thought)[]
+            {
+                (0.12f, -2.2f, "Батарейки! Телефон проживёт подольше."),
+                (0.33f, 2.6f, "Ещё батарейки. Кто их тут оставляет?"),
+                (0.5f, -2.8f, ""),
+                (0.68f, 2.4f, "Батарейки. Аккуратно сложены. Будто для меня."),
+                (0.86f, -2.5f, ""),
+            };
+            foreach (var spot in batterySpots)
+            {
+                int index = Mathf.Clamp(Mathf.RoundToInt(spot.along * (path.Count - 1)), 1, path.Count - 2);
+                Vector2 direction = (path[index + 1] - path[index - 1]).normalized;
+                Vector2 normal = new Vector2(-direction.y, direction.x);
+                Vector3 top = Stump(parent, path[index] + normal * spot.side);
+                Pickup(parent, top, batteriesItem, 1, spot.thought);
+            }
 
             // 4. Поляна с мёртвым деревом и красной лентой — тот самый ориентир, к которому герой будет возвращаться.
             BuildMarkedTree(parent, clearing);

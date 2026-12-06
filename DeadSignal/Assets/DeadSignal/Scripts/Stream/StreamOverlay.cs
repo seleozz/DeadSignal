@@ -192,10 +192,20 @@ namespace DeadSignal
             string trend = delta > 0 ? $"<color=#9FD37E>+{delta}</color>" : delta < 0 ? $"<color=#E08A5A>{delta}</color>" : "";
             bool blink = Mathf.Repeat(Time.unscaledTime, 1.2f) < 0.8f;
             liveLabel.text = $"<color=#E0383A>{(blink ? "●" : " ")}</color> LIVE   <color=#8A9094>{StreamState.LiveTimeText}</color>" +
-                             $"      <color=#8A9094>ЗРИТЕЛЕЙ</color> <b>{StreamState.ViewersText}</b> <size=80%>{trend}</size>";
+                             $"      <color=#8A9094>ЗРИТЕЛЕЙ</color> <b>{StreamState.ViewersText}</b> <size=80%>{trend}</size>" + BatteryText();
         }
 
         private void OnMessage(StreamState.Message message) { }
+
+        private string BatteryText()
+        {
+            if (phone == null) return "";
+            int percent = Mathf.CeilToInt(phone.Battery * 100f);
+            bool low = phone.Battery < 0.2f;
+            bool hide = phone.Battery < 0.1f && Mathf.Repeat(Time.unscaledTime, 0.8f) < 0.3f;
+            string color = low ? "#E0383A" : "#E8E4D8";
+            return $"      <color=#8A9094>ТЕЛЕФОН</color> <color={color}>{(hide ? "   " : percent + "%")}</color>";
+        }
 
         private void RefreshChat()
         {
@@ -327,7 +337,7 @@ namespace DeadSignal
             canvas = UiKit.Canvas("Stream Overlay", 110);
             group = canvas.GetComponent<CanvasGroup>();
 
-            RectTransform pill = UiKit.Rect(canvas.transform, "Live", new Vector2(-40f, -36f), new Vector2(500f, 50f),
+            RectTransform pill = UiKit.Rect(canvas.transform, "Live", new Vector2(-40f, -36f), new Vector2(640f, 50f),
                 new Vector2(1f, 1f), new Vector2(1f, 1f));
             UiKit.RoundedImage(pill, "Background", new Color32(12, 15, 19, 200), stretch: true);
             liveLabel = UiKit.Text(pill, "Label", "", 20f, UiKit.Ivory, TextAlignmentOptions.Center);

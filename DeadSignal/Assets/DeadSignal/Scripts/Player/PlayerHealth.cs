@@ -111,6 +111,18 @@ namespace DeadSignal
 
         public void Kill() => TakeDamage(current + 1f);
 
+        /// <summary>Смерть с особой причиной (например, сел телефон и оборвался стрим).</summary>
+        public void Kill(string title, string subtitle)
+        {
+            if (IsDead) return;
+            if (deathTitle != null && !string.IsNullOrEmpty(title)) deathTitle.text = title;
+            if (deathSubtitle != null && subtitle != null) deathSubtitle.text = subtitle;
+            invulnerableUntil = 0f;
+            TakeDamage(current + 1f);
+        }
+
+        private TextMeshProUGUI deathTitle, deathSubtitle;
+
         private void Update()
         {
             TrackFall();
@@ -211,10 +223,12 @@ namespace DeadSignal
             UiKit.Image(death.transform, "Black", new Color(0.03f, 0f, 0f, 0.92f), stretch: true);
             var title = UiKit.Text(death.transform, "Title", "ВЫ ПОГИБЛИ", 84f, UiKit.Danger, TextAlignmentOptions.Center);
             title.characterSpacing = 22f;
+            deathTitle = title;
             title.rectTransform.sizeDelta = new Vector2(1600f, 120f);
             title.rectTransform.anchoredPosition = new Vector2(0f, 40f);
             var subtitle = UiKit.Text(death.transform, "Subtitle", "Трансляция продолжается без вас.", 28f, UiKit.Muted, TextAlignmentOptions.Center);
             subtitle.fontStyle = FontStyles.Italic;
+            deathSubtitle = subtitle;
             subtitle.rectTransform.sizeDelta = new Vector2(1600f, 50f);
             subtitle.rectTransform.anchoredPosition = new Vector2(0f, -40f);
             deathHint = UiKit.Text(death.transform, "Hint", "", 24f, UiKit.Ivory, TextAlignmentOptions.Center);
