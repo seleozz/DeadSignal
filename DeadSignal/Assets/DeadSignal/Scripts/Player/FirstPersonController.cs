@@ -64,6 +64,8 @@ namespace DeadSignal
         /// <summary>Стамина 0..1.</summary>
         public float Stamina => stamina;
         public bool IsSprinting => sprinting;
+        /// <summary>Управление заблокировано (компьютер, инвентарь, сон и т.п.).</summary>
+        public bool IsInputBlocked => gameplayInputBlocked || wakeScreen != null;
         public bool IsExhausted => exhausted;
 
         public bool HasGameplayFocus => !gameplayInputBlocked && Application.isFocused && Cursor.lockState == CursorLockMode.Locked;
@@ -113,6 +115,8 @@ namespace DeadSignal
             EnsureThoughtHud();
             if (allowSprint)
                 staminaHud = new PlayerStaminaHud();
+            if (GetComponent<Footsteps>() == null)
+                gameObject.AddComponent<Footsteps>();
             if (!showWakeScreen) return;
             CreateWakeScreen();
             wakeAnimation = WakeUpAnimation.TryCreate(transform, viewCamera, controller);

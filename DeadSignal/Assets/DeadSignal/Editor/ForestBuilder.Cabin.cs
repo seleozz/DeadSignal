@@ -323,7 +323,9 @@ namespace DeadSignal.Editor
             float hw = CabinWidth * 0.5f, hd = CabinDepth * 0.5f;
 
             // Ковёр.
-            Block("Rug", new Vector3(0.3f, floor + 0.006f, 0.2f), new Vector3(2.3f, 0.012f, 1.6f), rug, collider: false);
+            // Узор растянут на весь ковёр целиком (а не тайлится по метрам), чуть приподнят над полом.
+            var rugObject = Block("Rug", new Vector3(0.3f, floor + 0.009f, 0.2f), new Vector3(2.3f, 0.014f, 1.6f), rug, collider: false);
+            rugObject.GetComponent<MeshFilter>().sharedMesh = StretchedBox(new Vector3(2.3f, 0.014f, 1.6f));
 
             // Кровать в дальнем левом углу.
             var bed = Group("Bed", cabin);
@@ -555,6 +557,21 @@ namespace DeadSignal.Editor
             return mesh;
         }
 
+        /// <summary>Брусок, у которого текстура натянута один раз на верхнюю грань (UV 0..1) — для ковра.</summary>
+        private static Mesh StretchedBox(Vector3 size)
+        {
+            Mesh source = BoxMesh(size);
+            var mesh = Object.Instantiate(source);
+            mesh.name = "Stretched Box";
+            Vector3[] vertices = mesh.vertices;
+            var uvs = new Vector2[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+                uvs[i] = new Vector2(vertices[i].x / size.x + 0.5f, vertices[i].z / size.z + 0.5f);
+            mesh.uv = uvs;
+            mesh.RecalculateTangents();
+            return mesh;
+        }
+
         /// <summary>Выпуклая сетка из граней-многоугольников. UV — планарная проекция в метрах / tile.</summary>
         private static Mesh ConvexMesh(string name, Vector3[][] faces, float tile)
         {
@@ -610,7 +627,7 @@ namespace DeadSignal.Editor
             BoxCache.Clear();
             (Texture2D outer, Texture2D outerN) = PlankTexture("CabinPlanksOuter", Hex("#4B4741"), Hex("#2E2B27"), 6, weathered: true);
             (Texture2D inner, Texture2D innerN) = PlankTexture("CabinPlanksInner", Hex("#9A6A3E"), Hex("#6E4626"), 6, weathered: false);
-            (Texture2D floorTex, Texture2D floorN) = PlankTexture("CabinFloor", Hex("#6A452A"), Hex("#4A2E1B"), 5, weathered: false);
+            (Texture2D floorTex, Texture2D floorN) = PlankTexture("CabinFloor", Hex("#8C6040"), Hex("#5C3C25"), 5, weathered: false);
             (Texture2D roof, Texture2D roofN) = ShingleTexture("CabinRoof");
             woodOuter = MaterialAsset("CabinWoodOuter", Color.white, outer, outerN, 0.08f);
             woodInner = MaterialAsset("CabinWoodInner", Color.white, inner, innerN, 0.22f);
@@ -619,7 +636,7 @@ namespace DeadSignal.Editor
             roofShingles = MaterialAsset("CabinRoof", Color.white, roof, roofN, 0.1f);
             stone = MaterialAsset("CabinStone", Hex("#8C8C86"), Load<Texture2D>(RockColor), NormalMap(RockNormal), 0.12f);
             quilt = MaterialAsset("CabinQuilt", Color.white, PatternTexture("CabinQuilt", quiltPattern: true), smoothness: 0.05f);
-            rug = MaterialAsset("CabinRug", Color.white, PatternTexture("CabinRug", quiltPattern: false), smoothness: 0.02f);
+            rug = MaterialAsset("CabinRug", Color.white, RugTexture("CabinRug"), smoothness: 0.02f);
             linen = MaterialAsset("CabinLinen", Hex("#B8AE9A"), smoothness: 0.08f);
             clothWhite = MaterialAsset("CabinCloth", Hex("#CFC8B8"), smoothness: 0.05f);
             ironBlack = MaterialAsset("CabinIron", Hex("#1B1B1C"), smoothness: 0.45f, metallic: 0.7f);
@@ -756,6 +773,54 @@ namespace DeadSignal.Editor
                     if (Mathf.Abs(dx - dy) < 0.012f && ring < 0.3f) c = palette[3];
                 }
                 pixels[y * size + x] = c * (0.92f + n);
+            }
+            return SaveTexture(name, pixels, size);
+        }
+
+        /// <summary>
+        /// Старый тканый половик: тёмная кайма, светлая нить, приглушённое красное поле с ромбом-медальоном,
+        /// фактура плетения и потёртости. Натягивается на ковёр целиком (см. StretchedBox).
+        /// </summary>
+        private static Texture2D RugTexture(string name)
+        {
+            const int size = 512;
+            var pixels = new Color[size * size];
+            Color border = Hex("#2E2019"), thread = Hex("#A88E66"), field = Hex("#5E2A22"), fieldDark = Hex("#4A211C"),
+                ochre = Hex("#86602F"), rust = Hex("#7A3A25");
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (size - 1f), v = y / (size - 1f);
+                float edge = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+                float cu = Mathf.Abs(u - 0.5f) * 2f, cv = Mathf.Abs(v - 0.5f) * 2f;
+                Color c;
+                if (edge < 0.055f) c = border;
+                else if (edge < 0.068f) c = thread;
+                else if (edge < 0.11f)
+                {
+                    // Полоса с мелкими зубцами.
+                    float along = (Mathf.Min(u, 1f - u) < Mathf.Min(v, 1f - v) ? v : u) * 28f;
+                    float tooth = Mathf.Abs(Mathf.Repeat(along, 1f) - 0.5f) * 2f;
+                    c = (edge - 0.068f) / 0.042f < tooth ? rust : fieldDark;
+                }
+                else if (edge < 0.12f) c = thread;
+                else
+                {
+                    c = Color.Lerp(field, fieldDark, Mathf.Repeat(v * 9f, 1f) < 0.5f ? 0.15f : 0f);
+                    float diamond = cu * 0.9f + cv * 1.25f;
+                    if (diamond < 0.42f) c = Mathf.Repeat(diamond * 10f, 1f) < 0.5f ? ochre : rust;
+                    else if (diamond < 0.46f) c = thread;
+                    // Маленькие ромбы ближе к углам.
+                    float mu = Mathf.Abs(cu - 0.62f), mv = Mathf.Abs(cv - 0.55f);
+                    if (mu * 1.1f + mv * 1.6f < 0.1f) c = ochre;
+                }
+
+                // Плетение: мелкая сетка нитей + неровность тона.
+                float weave = (Mathf.Sin(x * 1.9f) * Mathf.Sin(y * 1.9f)) * 0.05f;
+                float tone = TileNoise(u * 12f, v * 12f, 12, 5) * 0.16f - 0.08f;
+                float wear = Mathf.SmoothStep(0.62f, 0.85f, TileNoise(u * 3f, v * 3f, 3, 41)) * 0.22f;
+                c = Color.Lerp(c * (1f + weave + tone), Hex("#8C7A66"), wear);
+                pixels[y * size + x] = c;
             }
             return SaveTexture(name, pixels, size);
         }

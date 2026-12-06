@@ -187,6 +187,7 @@ namespace DeadSignal.Streaming
             UpdatePreview();
             ClearSelection();
             UpdateClock();
+            if (next == Screen.Desktop) ScheduleOpeningChats();
         }
 
         internal void Advance(float dt)
@@ -218,6 +219,7 @@ namespace DeadSignal.Streaming
             foreach (var window in windows.Values) window.Advance(dt);
             AdvanceToasts(dt);
             AdvanceApps(dt);
+            HandleChoiceKeys();
             if (inputLoss > 0)
             {
                 inputLoss -= dt;

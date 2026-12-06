@@ -12,7 +12,6 @@ namespace DeadSignal.Streaming
     {
         private RectTransform settingsPage, gamePage, contactsPane;
         private TMP_Text settingsClock, downloadState, directTitle, typingLabel;
-        private TMP_InputField messageBox;
         private ScrollRect conversation;
         private TextMeshProUGUI conversationText;
         private int gameIndex, directIndex;
@@ -23,15 +22,18 @@ namespace DeadSignal.Streaming
             { "Система", "Экран", "Звук", "Сеть", "Уведомления", "Персонализация", "Дата и время", "Приложения" };
         private readonly string[] gameNames = { "Strikepoint 2", "Ancient Rift" };
         private readonly string[] contactNames = { "Mira", "Management", "Studio crew", "Anonymous" };
-        private readonly bool[] contactOnline = { true, false, true, false };
+        private readonly bool[] contactOnline = { true, true, true, false };
         private readonly int[] unread = new int[4];
         private readonly List<string>[] messages = { new(), new(), new(), new() };
         private readonly List<PendingMessage> pendingMessages = new();
-        private bool seededMessages;
+        private RectTransform choicePane;
         private struct PendingMessage
         {
             internal string Contact, Body;
             internal float At;
+            /// <summary>Служебная строка («Прочитано») — без уведомления и «печатает…».</summary>
+            internal bool System;
+            internal Action After;
         }
 
         private void BuildVault(RectTransform parent)
@@ -95,66 +97,42 @@ namespace DeadSignal.Streaming
 
         private void BuildDirect(RectTransform parent)
         {
-            SeedMessages();
             contactsPane = Sidebar(parent, "Contacts", 258);
             var body = Fill(parent, "Conversation", 259, 0, 0, 0);
             directTitle = ui.Label(Box(body, "Contact", 20, 10, 639, 48), "", 29);
-            conversation = ui.Scroll(Fill(body, "Messages", 13, 69, 13, 100));
-            conversationText = ui.ScrollText(conversation, 23);
-            var composer = Bottom(body, "Composer", 13, 13, 700, 75);
+            conversation = ui.Scroll(Fill(body, "Messages", 13, 69, 13, 222));
+            conversationText = ui.ScrollText(conversation, 22);
+            conversationText.richText = true;
+            var composer = Bottom(body, "Composer", 13, 10, 700, 206);
             typingLabel = ui.Label(Box(composer, "Typing", 4, 0, 525, 26), "", 18, color: Skin.muted);
-            messageBox = ui.Input(Box(composer, "Message", 0, 30, 543, 44), "Напишите сообщение");
-            messageBox.onSubmit.AddListener(_ => Send());
-            ActionButton(composer, "Отправить", 553, 30, 137, Send, true, 44);
+            choicePane = Fill(composer, "Choices", 0, 30, 0, 0);
             RenderDirect();
         }
 
-        private void SeedMessages()
-        {
-            if (seededMessages) return;
-            seededMessages = true;
-            messages[0].Add("18:12  Мира\nСкажи, когда камера в комнате будет готова. Я проверю уровни звука.");
-            messages[1].Add("15:44  Менеджер\nС расписанием всё в порядке. Сообщи зрителям, когда будешь готов.");
-            messages[2].Add("13:03  Команда студии\nЗаставка ожидания на вечер готова.");
-        }
-
+        /// <summary>
+        /// Сообщение от контакта: в историю, счётчик непрочитанных, всплывающее уведомление.
+        /// </summary>
         internal void Deliver(string sender, string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
-            SeedMessages();
             int index = Array.FindIndex(contactNames, name => string.Equals(name, sender, StringComparison.OrdinalIgnoreCase));
             string displaySender = index < 0 ? sender : ContactDisplayName(contactNames[index]);
             if (index < 0) index = 3;
-            messages[index].Add($"{Clock:HH:mm}  {displaySender}\n{text}");
-            bool reading = screen == Screen.Desktop && active != null && windows.TryGetValue(App.Direct, out var direct) &&
-                direct == active && directIndex == index;
+            messages[index].Add(FormatMessage(displaySender, text, false));
+            bool reading = IsReading(index);
             if (!reading) unread[index]++;
             RenderDirect();
             computer.Sound(Skin.message);
-            Notify(displaySender, text, App.Direct, 6, 1, () => { directIndex = index; OpenApp(App.Direct); MarkRead(); }, false);
+            if (!reading)
+                Notify(displaySender, text, App.Direct, 6, 1, () => { directIndex = index; OpenApp(App.Direct); MarkRead(); }, false);
         }
 
-        private void Send()
-        {
-            string value = messageBox.text.Trim();
-            if (value.Length == 0) return;
-            messages[directIndex].Add($"{Clock:HH:mm}  Вы\n{value}");
-            string person = contactNames[directIndex];
-            NorthwellContent.Reply reply = default;
-            if (computer.Content != null)
-            {
-                var eligible = computer.Content.replies.Where(item =>
-                    string.Equals(item.contact, person, StringComparison.OrdinalIgnoreCase)).ToArray();
-                reply = Array.Find(eligible, item => !string.IsNullOrWhiteSpace(item.keyword) &&
-                    value.IndexOf(item.keyword, StringComparison.OrdinalIgnoreCase) >= 0);
-                if (string.IsNullOrEmpty(reply.text)) reply = Array.Find(eligible, item => string.IsNullOrWhiteSpace(item.keyword));
-            }
-            if (!string.IsNullOrWhiteSpace(reply.text))
-                pendingMessages.Add(new PendingMessage { Contact = person, Body = reply.text, At = Time.unscaledTime + Mathf.Max(.2f, reply.delay) });
-            messageBox.SetTextWithoutNotify("");
-            messageBox.ActivateInputField();
-            RenderDirect();
-        }
+        private bool IsReading(int index) =>
+            screen == Screen.Desktop && active != null && windows.TryGetValue(App.Direct, out var direct) &&
+            direct == active && !direct.Minimized && directIndex == index;
+
+        private string FormatMessage(string sender, string text, bool own) =>
+            $"<color=#7D8589><size=80%>{Clock:HH:mm}</size></color>  <b><color={(own ? "#E39A5A" : "#E8E4D8")}>{sender}</color></b>\n{text}";
 
         private void MarkRead()
         {
@@ -166,29 +144,35 @@ namespace DeadSignal.Streaming
         {
             if (contactsPane == null) return;
             ClearRows(contactsPane);
+            int row = 0;
             for (int i = 0; i < contactNames.Length; i++)
             {
                 if (i == 3 && messages[i].Count == 0) continue;
                 int index = i;
-                var row = Box(contactsPane, contactNames[i], 8, 14 + i * 75, 242, 64);
-                ui.Button(row, "", () => { directIndex = index; MarkRead(); }, i == directIndex, i != directIndex);
-                AddIcon(Box(row, "Avatar", 8, 17, 31, 31), NorthwellIcon.Glyph.Direct, i == directIndex ? Skin.deep : Skin.text);
+                var rect = Box(contactsPane, contactNames[i], 8, 14 + row++ * 75, 242, 64);
+                ui.Button(rect, "", () => { directIndex = index; MarkRead(); }, i == directIndex, i != directIndex);
+                AddIcon(Box(rect, "Avatar", 8, 17, 31, 31), NorthwellIcon.Glyph.Direct, i == directIndex ? Skin.deep : Skin.text);
                 var tone = i == directIndex ? Skin.deep : Skin.text;
-                ui.Label(Box(row, "Name", 51, 6, 185, 29), ContactDisplayName(contactNames[i]) + (unread[i] > 0 ? $"  ({unread[i]})" : ""), 19, color: tone);
-                ui.Label(Box(row, "Presence", 51, 33, 176, 21), contactOnline[i] ? "В сети" : "Не в сети", 17,
-                    color: i == directIndex ? tone : contactOnline[i] ? Skin.success : Skin.muted);
+                bool waiting = DialogueAwaiting(i);
+                string badge = unread[i] > 0 ? $"  ({unread[i]})" : waiting ? "  •" : "";
+                ui.Label(Box(rect, "Name", 51, 6, 185, 29), ContactDisplayName(contactNames[i]) + badge, 19, color: tone);
+                string presence = i == 3 ? "Не в сети" : waiting ? "Ждёт ответа" : contactOnline[i] ? "В сети" : "Не в сети";
+                ui.Label(Box(rect, "Presence", 51, 33, 176, 21), presence, 17,
+                    color: i == directIndex ? tone : waiting ? Skin.accent : contactOnline[i] ? Skin.success : Skin.muted);
             }
             directTitle.text = ContactDisplayName(contactNames[directIndex]);
-            SetScrollText(conversation, conversationText, string.Join("\n\n", messages[directIndex]), true);
-            typingLabel.text = pendingMessages.Exists(message => message.Contact == contactNames[directIndex])
-                ? "Печатает…" : "";
+            SetScrollText(conversation, conversationText, messages[directIndex].Count == 0
+                ? "<color=#7D8589>Сообщений пока нет.</color>" : string.Join("\n\n", messages[directIndex]), true);
+            typingLabel.text = pendingMessages.Exists(message => !message.System && message.Contact == contactNames[directIndex])
+                ? ContactDisplayName(contactNames[directIndex]) + " печатает…" : "";
+            RenderChoices();
         }
 
         private static string ContactDisplayName(string name) => name switch
         {
             "Mira" => "Мира",
-            "Management" => "Менеджер",
-            "Studio crew" => "Команда студии",
+            "Management" => "Гена · менеджер",
+            "Studio crew" => "Санёк · монтаж",
             "Anonymous" => "Аноним",
             _ => name
         };
@@ -373,7 +357,9 @@ namespace DeadSignal.Streaming
                 if (index < 0) break;
                 var pending = pendingMessages[index];
                 pendingMessages.RemoveAt(index);
-                Deliver(pending.Contact, pending.Body);
+                if (pending.System) AppendSystemLine(pending.Contact, pending.Body);
+                else Deliver(pending.Contact, pending.Body);
+                pending.After?.Invoke();
             }
         }
     }
