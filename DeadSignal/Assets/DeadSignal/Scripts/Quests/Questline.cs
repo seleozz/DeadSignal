@@ -110,7 +110,13 @@ namespace DeadSignal
             if (UnityEngine.Object.FindAnyObjectByType<Streaming.NorthwellComputer>() != null)
                 player.gameObject.AddComponent<RoomQuestline>();
             else if (UnityEngine.Object.FindAnyObjectByType<ForestAtmosphere>() != null)
+            {
                 player.gameObject.AddComponent<ForestQuestline>();
+                // Эфир с телефона: онлайн/чат сверху, телефон на Q, карта на M.
+                if (player.GetComponent<PhoneScreen>() == null) player.gameObject.AddComponent<PhoneScreen>();
+                if (player.GetComponent<StreamOverlay>() == null) player.gameObject.AddComponent<StreamOverlay>();
+                if (player.GetComponent<ForestMap>() == null) player.gameObject.AddComponent<ForestMap>();
+            }
             else
                 return;
 

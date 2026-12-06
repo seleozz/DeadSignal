@@ -37,6 +37,36 @@ namespace DeadSignal
             RenderSettings.fogColor = fogColor;
         }
 
+        private void Start() => NeutralizeGrading();
+
+        /// <summary>
+        /// Убирает цветовые сдвиги из пост-обработки уже собранной сцены (розово-фиолетовый оттенок в темноте,
+        /// «пьяная» хроматическая аберрация). Работает без пересборки леса; профиль меняется только в рантайме.
+        /// </summary>
+        private static void NeutralizeGrading()
+        {
+            foreach (var volume in FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsInactive.Exclude))
+            {
+                if (volume.sharedProfile == null) continue;
+                var profile = volume.profile; // копия на время игры, ассет не портится
+                if (profile.TryGet(out UnityEngine.Rendering.Universal.Tonemapping tonemapping))
+                    tonemapping.mode.Override(UnityEngine.Rendering.Universal.TonemappingMode.Neutral);
+                if (profile.TryGet(out UnityEngine.Rendering.Universal.WhiteBalance balance)) balance.active = false;
+                if (profile.TryGet(out UnityEngine.Rendering.Universal.LiftGammaGain lgg)) lgg.active = false;
+                if (profile.TryGet(out UnityEngine.Rendering.Universal.SplitToning split)) split.active = false;
+                if (profile.TryGet(out UnityEngine.Rendering.Universal.ChromaticAberration aberration)) aberration.active = false;
+                if (profile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments color))
+                {
+                    color.colorFilter.Override(new Color(0.95f, 0.97f, 0.98f));
+                    color.saturation.Override(-30f);
+                    color.postExposure.Override(Mathf.Min(color.postExposure.value, 0.15f));
+                }
+                if (profile.TryGet(out UnityEngine.Rendering.Universal.Bloom bloom)) bloom.tint.Override(new Color(1f, 0.95f, 0.88f));
+                if (profile.TryGet(out UnityEngine.Rendering.Universal.FilmGrain grain))
+                    grain.intensity.Override(Mathf.Min(grain.intensity.value, 0.18f));
+            }
+        }
+
         private void Update()
         {
             float noise = Mathf.PerlinNoise(seed, Time.time / cycleSeconds * 2f);

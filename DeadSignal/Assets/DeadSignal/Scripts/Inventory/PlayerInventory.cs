@@ -123,10 +123,9 @@ namespace DeadSignal
 
             bool needsHealth = item.HealAmount > 0f && health != null && health.Current < health.Max;
             bool needsStamina = item.StaminaRestore > 0f && player.Stamina < 0.999f;
-            if (!needsHealth && !needsStamina)
-                return "Сейчас в этом нет нужды.";
 
-            if (needsHealth) health.Heal(item.HealAmount);
+            // Применить можно всегда — даже если сейчас не нужно (решает игрок).
+            if (item.HealAmount > 0f && health != null) health.Heal(item.HealAmount);
             if (item.StaminaRestore > 0f) player.RestoreStamina(item.StaminaRestore);
 
             if (item.ConsumeOnUse)
@@ -134,11 +133,13 @@ namespace DeadSignal
                 slot.Count--;
                 if (slot.Count <= 0) slots.RemoveAt(index);
             }
+            Used?.Invoke(item);
             Changed?.Invoke();
+            if (!needsHealth && !needsStamina) return "Не особо было нужно... Ну ладно.";
             return string.IsNullOrWhiteSpace(item.UseThought) ? null : item.UseThought;
         }
 
-        /// <summary>Выбросить всю ячейку перед собой.</summary>
+        /// <summary>Выкинуть всю ячейку — предмет удаляется навсегда (в мир не падает).</summary>
         public bool Drop(int index)
         {
             if (index < 0 || index >= slots.Count) return false;
@@ -146,25 +147,15 @@ namespace DeadSignal
             if (slot.Item.Category == ItemCategory.KeyItem) return false;
             slots.RemoveAt(index);
 
-            if (slot.Template != null)
-            {
-                Transform view = Camera.main != null ? Camera.main.transform : transform;
-                Vector3 forward = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
-                Vector3 position = transform.position + forward * 0.9f + Vector3.up * 1.2f;
-                if (Physics.Raycast(position, Vector3.down, out RaycastHit hit, 4f, ~0, QueryTriggerInteraction.Ignore))
-                    position = hit.point;
-                GameObject dropped = Instantiate(slot.Template, position, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
-                dropped.name = slot.Template.name;
-                if (dropped.TryGetComponent(out PickupInteractable pickup))
-                {
-                    pickup.Item = slot.Item;
-                    pickup.Count = slot.Count;
-                }
-                dropped.SetActive(true);
-            }
+            // Образец удаляем, только если его больше не использует другая ячейка.
+            if (slot.Template != null && !slots.Exists(other => other.Template == slot.Template))
+                Destroy(slot.Template);
             Changed?.Invoke();
             return true;
         }
+
+        /// <summary>Предмет применён (для реакций чата и т.п.).</summary>
+        public event Action<InventoryItem> Used;
 
         private GameObject StoreTemplate(GameObject worldObject)
         {

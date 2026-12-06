@@ -29,8 +29,6 @@ namespace DeadSignal
         [SerializeField] private Key toggleKey = Key.Tab;
         [SerializeField] private Key alternateKey = Key.I;
         [SerializeField] private bool pauseGame = true;
-        [Tooltip("Сколько «зрителей» показывать в плашке LIVE (пока нет системы зрителей).")]
-        [SerializeField] private int viewers = 347;
 
         private PlayerInventory inventory;
         private FirstPersonController player;
@@ -61,6 +59,10 @@ namespace DeadSignal
         private float lastClickTime = -1f;
         private int lastClickIndex = -1;
         private bool draggingPreview;
+        private int confirmDrop = -1;
+        private RectTransform confirmPanel;
+        private TextMeshProUGUI confirmText;
+        private ActionButton confirmYes, confirmNo;
 
         public bool IsOpen => open;
 
@@ -117,13 +119,30 @@ namespace DeadSignal
                 return;
             }
 
-            if (toggle || keyboard?.escapeKey.wasPressedThisFrame == true || (health != null && health.IsDead))
+            float dt = Time.unscaledDeltaTime;
+            if (health != null && health.IsDead)
             {
                 Close();
                 return;
             }
 
-            float dt = Time.unscaledDeltaTime;
+            if (confirmDrop >= 0)
+            {
+                // Открыто предупреждение «выкинуть навсегда?» — остальное управление ждёт ответа.
+                AnimateOpen();
+                HandleConfirm(keyboard, toggle);
+                UpdateStatus(dt);
+                UpdateCamera(dt);
+                UpdateChat(dt);
+                return;
+            }
+
+            if (toggle || keyboard?.escapeKey.wasPressedThisFrame == true)
+            {
+                Close();
+                return;
+            }
+
             AnimateOpen();
             HandleKeyboard(keyboard);
             HandleMouse();
@@ -155,6 +174,7 @@ namespace DeadSignal
             if (!open) return;
             open = false;
             draggingPreview = false;
+            SetConfirm(-1);
             if (pauseGame) Time.timeScale = previousTimeScale;
             canvas.gameObject.SetActive(false);
             stage.SetActive(false);
@@ -228,14 +248,61 @@ namespace DeadSignal
             if (!string.IsNullOrWhiteSpace(reaction)) player.ShowThought(reaction, 2.6f);
         }
 
+        /// <summary>Сначала предупреждение: выкинутый предмет удаляется навсегда.</summary>
         private void DropSelected()
         {
             if (selected >= inventory.Slots.Count) return;
             var slot = inventory.Slots[selected];
-            if (!inventory.Drop(selected))
+            if (slot.Item.Category == ItemCategory.KeyItem)
+            {
                 player.ShowThought("Нет. Это может пригодиться.", 2.4f);
-            else
-                player.ShowThought($"Выкинул: {slot.Item.DisplayName}.", 2f);
+                return;
+            }
+            SetConfirm(selected);
+        }
+
+        private void ConfirmDrop()
+        {
+            int index = confirmDrop;
+            SetConfirm(-1);
+            if (index < 0 || index >= inventory.Slots.Count) return;
+            string name = inventory.Slots[index].Item.DisplayName;
+            if (inventory.Drop(index)) player.ShowThought($"Выкинул: {name}. Назад уже не вернуть.", 2.4f);
+        }
+
+        private void SetConfirm(int index)
+        {
+            confirmDrop = index;
+            if (confirmPanel == null) return;
+            confirmPanel.gameObject.SetActive(index >= 0);
+            if (index < 0 || index >= inventory.Slots.Count) return;
+            var slot = inventory.Slots[index];
+            string amount = slot.Count > 1 ? $" (все {slot.Count} шт.)" : "";
+            confirmText.text = $"Выкинуть «{slot.Item.DisplayName}»{amount}?\n" +
+                               "<size=75%><color=#E0383A>Предмет исчезнет навсегда — подобрать его обратно не получится.</color></size>";
+        }
+
+        private void HandleConfirm(Keyboard keyboard, bool toggle)
+        {
+            if (keyboard != null)
+            {
+                if (keyboard.enterKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame || keyboard.yKey.wasPressedThisFrame)
+                {
+                    ConfirmDrop();
+                    return;
+                }
+                if (toggle || keyboard.escapeKey.wasPressedThisFrame || keyboard.xKey.wasPressedThisFrame ||
+                    keyboard.nKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame)
+                {
+                    SetConfirm(-1);
+                    return;
+                }
+            }
+            var mouse = Mouse.current;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+            Vector2 position = mouse.position.ReadValue();
+            if (UiKit.Contains(confirmYes.Rect, position)) ConfirmDrop();
+            else if (UiKit.Contains(confirmNo.Rect, position) || !UiKit.Contains(confirmPanel, position)) SetConfirm(-1);
         }
 
         // ───────────────────────────── Refresh ─────────────────────────────
@@ -258,7 +325,7 @@ namespace DeadSignal
                 if (slot.Count > 1) view.Count.text = "×" + slot.Count;
             }
             capacityLabel.text = $"место в рюкзаке: {inventory.Slots.Count} / {inventory.Capacity}";
-            liveLabel.text = $"<color=#E0383A>●</color> LIVE     <color=#8A9094>ЗРИТЕЛЕЙ</color> {viewers}     " +
+            liveLabel.text = $"<color=#E0383A>●</color> LIVE     <color=#8A9094>ЗРИТЕЛЕЙ</color> {StreamState.ViewersText}     " +
                              $"<color=#8A9094>ДЕНЬ</color> {GameClock.Day}  ·  {GameClock.TimeText}";
             RefreshSelection(rebuildChat);
             UpdateStatus(0f);
@@ -452,10 +519,32 @@ namespace DeadSignal
             BuildCamera(root);
 
             var hints = UiKit.Text(root, "Hints",
-                "<color=#62C4ED>E</color>  использовать        <color=#62C4ED>X</color>  выкинуть        <color=#62C4ED>WASD / стрелки</color>  выбор        " +
+                "<color=#62C4ED>E</color>  использовать        <color=#62C4ED>X</color>  выкинуть навсегда        <color=#62C4ED>WASD / стрелки</color>  выбор        " +
                 "<color=#62C4ED>тяни ЛКМ</color>  повернуть в камере        <color=#62C4ED>Tab</color>  закрыть",
                 19f, UiKit.Muted, TextAlignmentOptions.Center);
             Place(hints.rectTransform, new Vector2(0f, -478f), new Vector2(1680f, 36f), new Vector2(0.5f, 0.5f));
+
+            BuildConfirm(root);
+        }
+
+        /// <summary>Предупреждение перед удалением предмета.</summary>
+        private void BuildConfirm(Transform root)
+        {
+            confirmPanel = UiKit.Rect(root, "Confirm Drop", Vector2.zero, new Vector2(1920f, 1080f));
+            UiKit.Image(confirmPanel, "Shade", new Color(0f, 0f, 0f, 0.72f), stretch: true);
+            RectTransform card = UiKit.Rect(confirmPanel, "Card", Vector2.zero, new Vector2(760f, 280f));
+            UiKit.RoundedImage(card, "Border", LiveRed, stretch: true);
+            var inner = UiKit.RoundedImage(card, "Background", CardBack);
+            UiKit.Stretch(inner.rectTransform, 2f);
+            var caption = UiKit.Text(card, "Caption", "ВНИМАНИЕ", 17f, LiveRed, TextAlignmentOptions.Center);
+            caption.characterSpacing = 8f;
+            Place(caption.rectTransform, new Vector2(0f, -26f), new Vector2(700f, 26f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f));
+            confirmText = UiKit.Text(card, "Text", "", 28f, UiKit.Ivory, TextAlignmentOptions.Center);
+            Place(confirmText.rectTransform, new Vector2(0f, -62f), new Vector2(700f, 110f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f));
+            confirmYes = Button(card, "ВЫКИНУТЬ", "E", new Vector2(-244f, -60f));
+            confirmYes.Background.color = new Color32(92, 28, 30, 245);
+            confirmNo = Button(card, "ОСТАВИТЬ", "ESC", new Vector2(12f, -60f));
+            confirmPanel.gameObject.SetActive(false);
         }
 
         private void BuildStatusCard(Transform root)
@@ -595,7 +684,7 @@ namespace DeadSignal
             Place(timecode.rectTransform, new Vector2(-40f, -34f), new Vector2(160f, 26f), new Vector2(1f, 1f), new Vector2(1f, 1f));
             var format = UiKit.Text(previewRect, "Format", "1080p · 30 fps", 15f, UiKit.Muted);
             Place(format.rectTransform, new Vector2(40f, 30f), new Vector2(200f, 24f), new Vector2(0f, 0f), new Vector2(0f, 0f));
-            var battery = UiKit.Text(previewRect, "Battery", "▮▮▮▯  64%", 15f, UiKit.Muted, TextAlignmentOptions.BottomRight);
+            var battery = UiKit.Text(previewRect, "Battery", "БАТ 64%", 15f, UiKit.Muted, TextAlignmentOptions.BottomRight);
             Place(battery.rectTransform, new Vector2(-40f, 30f), new Vector2(160f, 24f), new Vector2(1f, 0f), new Vector2(1f, 0f));
 
             nameLabel = UiKit.Text(root, "Name", "", 34f, UiKit.Ivory);

@@ -247,40 +247,32 @@ namespace DeadSignal.Editor
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, profilePath);
 
+            // Нейтральная тёмная ночь: ACES + холодные сдвиги баланса давали в темноте розово-фиолетовый оттенок,
+            // а хроматическая аберрация — ощущение «пьяной» картинки. Поэтому — Neutral, без цветовых сдвигов.
             var tonemapping = profile.Add<Tonemapping>(true);
-            tonemapping.mode.Override(TonemappingMode.ACES);
+            tonemapping.mode.Override(TonemappingMode.Neutral);
 
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.95f);
-            bloom.intensity.Override(0.8f);
-            bloom.scatter.Override(0.7f);
-            bloom.tint.Override(Hex("#FFD2A0"));
+            bloom.threshold.Override(1f);
+            bloom.intensity.Override(0.6f);
+            bloom.scatter.Override(0.65f);
+            bloom.tint.Override(Hex("#FFF1E0"));
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.4f);
+            vignette.intensity.Override(0.38f);
             vignette.smoothness.Override(0.45f);
             vignette.color.Override(Color.black);
 
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(0.45f);
-            color.contrast.Override(16f);
-            color.saturation.Override(-22f);
-            color.colorFilter.Override(new Color(0.88f, 0.93f, 1f));
-
-            var balance = profile.Add<WhiteBalance>(true);
-            balance.temperature.Override(-10f);
-
-            var lgg = profile.Add<LiftGammaGain>(true);
-            lgg.lift.Override(new Vector4(0.96f, 0.99f, 1.04f, -0.02f));
-            lgg.gain.Override(new Vector4(1.03f, 1f, 0.96f, 0f));
+            color.postExposure.Override(0.15f);
+            color.contrast.Override(14f);
+            color.saturation.Override(-30f);
+            color.colorFilter.Override(new Color(0.95f, 0.97f, 0.98f));
 
             var grain = profile.Add<FilmGrain>(true);
-            grain.type.Override(FilmGrainLookup.Medium3);
-            grain.intensity.Override(0.3f);
-            grain.response.Override(0.75f);
-
-            var aberration = profile.Add<ChromaticAberration>(true);
-            aberration.intensity.Override(0.07f);
+            grain.type.Override(FilmGrainLookup.Thin1);
+            grain.intensity.Override(0.18f);
+            grain.response.Override(0.8f);
 
             foreach (VolumeComponent component in profile.components)
             {
