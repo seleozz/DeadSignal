@@ -169,6 +169,7 @@ namespace DeadSignal.Streaming
         private void OnStreamChanged()
         {
             var session = computer.Session;
+            if (!session.AlertsEnabled) donationAlerts.Clear();
             if (wasLive != session.IsLive)
             {
                 wasLive = session.IsLive;
@@ -350,14 +351,8 @@ namespace DeadSignal.Streaming
 
         private void OnDonation(StreamSession.Donation donation, bool story)
         {
-            if (computer.Session.AlertsEnabled)
-            {
-                bool auctionActive = computer.Session.Auction == StreamSession.AuctionState.Running;
-                string alertTitle = auctionActive ? "Донат на аукцион" : "Донат";
-                computer.Sound(Skin.donation, story ? .9f : .55f);
-                Notify(alertTitle, $"{StreamDisplayName(donation.Donor)} · {Rub(donation.Amount)}",
-                    App.Auction, story ? 8 : 3.5f, story ? 3 : 0, sound: false);
-            }
+            if (screen != Screen.Off && computer.Session.AlertsEnabled)
+                donationAlerts.Enqueue(donation, story);
             RenderAuctionLog();
         }
 
