@@ -51,7 +51,7 @@ namespace DeadSignal
             // Пока герой просыпается (экран пробуждения в комнате) — задачи не выдаём.
             if (!started)
             {
-                if (Player != null && Player.IsInputBlocked) return;
+                if (Player != null && Player.IsInputBlocked && !Player.IsUsingComputer) return;
                 started = true;
             }
             foreach (Step step in steps)
@@ -105,11 +105,16 @@ namespace DeadSignal
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             var player = UnityEngine.Object.FindAnyObjectByType<FirstPersonController>();
-            if (player == null || player.GetComponent<Questline>() != null) return;
+            if (player == null) return;
 
             if (UnityEngine.Object.FindAnyObjectByType<Streaming.NorthwellComputer>() != null)
-                player.gameObject.AddComponent<RoomQuestline>();
-            else if (UnityEngine.Object.FindAnyObjectByType<ForestAtmosphere>() != null)
+            {
+                EnsureRoomQuests(player);
+                return;
+            }
+
+            if (player.GetComponent<Questline>() != null) return;
+            if (UnityEngine.Object.FindAnyObjectByType<ForestAtmosphere>() != null)
             {
                 player.gameObject.AddComponent<ForestQuestline>();
                 // Эфир с телефона: онлайн/чат сверху, телефон на Q, карта на M.
@@ -123,6 +128,12 @@ namespace DeadSignal
                 return;
 
             if (player.GetComponent<QuestHud>() == null) player.gameObject.AddComponent<QuestHud>();
+        }
+
+        internal static QuestHud EnsureRoomQuests(FirstPersonController player)
+        {
+            if (player.GetComponent<Questline>() == null) player.gameObject.AddComponent<RoomQuestline>();
+            return player.TryGetComponent(out QuestHud hud) ? hud : player.gameObject.AddComponent<QuestHud>();
         }
     }
 }

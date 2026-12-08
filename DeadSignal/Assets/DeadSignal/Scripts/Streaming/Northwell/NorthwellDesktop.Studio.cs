@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
@@ -22,18 +21,6 @@ namespace DeadSignal.Streaming
         private float recordStarted, nextMeter;
         private int lastStudioRevision = -1;
 
-        private NorthwellAuctionWheel wheel;
-        private TMP_Text auctionTime, auctionLead, auctionTotal, auctionAnnouncement;
-        private TMP_Text[] bidLabels, bidderLabels;
-        private Image[] auctionRows;
-        private Button beginAuction, endAuction, spinAuction, acceptDestination;
-        private ScrollRect auctionLog;
-        private TMP_Text auctionLogText;
-        private readonly List<string> auctionHistory = new();
-        private int shownDonations = -1, winner = -1, ticks;
-        private float spinElapsed, spinFrom, spinTo, wheelAngle, resultAlpha;
-        private bool spinning, resultShown;
-
         private void BuildBroadcast(RectTransform parent)
         {
             var side = Sidebar(parent, "StudioControls", 208);
@@ -42,7 +29,6 @@ namespace DeadSignal.Streaming
             SideButton(side, "Источники", 110, 208, () => StudioPanel(2));
             SideButton(side, "Звук", 158, 208, () => StudioPanel(3));
             SideButton(side, "Настройки эфира", 206, 208, () => StudioPanel(4));
-            SideButton(side, "К аукциону", 293, 208, () => OpenApp(App.Auction));
 
             var body = Fill(parent, "Studio", 220, 0, 8, 0);
             broadcastState = ui.Label(Box(body, "Connection", 14, 11, 280, 33), "ОЖИДАНИЕ", 24);
@@ -201,159 +187,10 @@ namespace DeadSignal.Streaming
                 string.Join("\n", session.Chat.Select(line => $"{StreamDisplayName(line.Name)}   {line.Message}")), true);
         }
 
-        private void BuildAuction(RectTransform parent)
-        {
-            Heading(parent, "Место следующего стрима");
-            auctionTime = ui.Label(Box(parent, "Countdown", 694, 14, 281, 52), "", 31,
-                TextAlignmentOptions.MidlineRight, Skin.accent);
-            var wheelPanel = Box(parent, "WheelPanel", 20, 83, 420, 459);
-            Paint(wheelPanel, Skin.deep);
-            var wheelRect = Rect(wheelPanel, "Wheel");
-            wheelRect.anchorMin = wheelRect.anchorMax = new Vector2(.5f, .52f);
-            wheelRect.sizeDelta = new Vector2(365, 365);
-            wheel = wheelRect.gameObject.AddComponent<NorthwellAuctionWheel>();
-            wheel.raycastTarget = false;
-            wheel.SetSegments(StreamSession.Destinations.Count, -1);
-            wheelRect.localRotation = Quaternion.Euler(0, 0, wheelAngle);
-            var pointer = Box(wheelPanel, "Pointer", 193, 25, 34, 34);
-            pointer.localRotation = Quaternion.Euler(0, 0, 45);
-            Paint(pointer, Skin.accent);
-            auctionAnnouncement = ui.Label(Box(wheelPanel, "Result", 11, 410, 398, 42), "", 22, TextAlignmentOptions.Center, Skin.accent);
-            auctionLead = ui.Label(Box(parent, "Leading", 459, 80, 524, 34), "", 21, color: Skin.muted);
-            auctionTotal = ui.Label(Box(parent, "Total", 460, 116, 524, 43), "", 27);
-            int count = StreamSession.Destinations.Count;
-            bidLabels = new TMP_Text[count];
-            bidderLabels = new TMP_Text[count];
-            auctionRows = new Image[count];
-            for (int i = 0; i < count; i++)
-            {
-                var row = Box(parent, $"Destination{i}", 459, 170 + i * 60, 523, 55);
-                auctionRows[i] = Paint(row, Skin.surface);
-                ui.Label(Box(row, "Location", 13, 2, 356, 28), StreamSession.Destinations[i], 20);
-                bidderLabels[i] = ui.Label(Box(row, "Donor", 14, 29, 332, 22), "—", 17, color: Skin.muted);
-                bidLabels[i] = ui.Label(Box(row, "Amount", 354, 0, 155, 55), "", 20, TextAlignmentOptions.MidlineRight);
-            }
-            auctionLog = ui.Scroll(Box(parent, "History", 459, 419, 523, 123));
-            auctionLogText = ui.ScrollText(auctionLog, 18);
-            beginAuction = ActionButton(parent, "Начать аукцион", 20, 561, 198, () =>
-            {
-                if (!computer.Session.StartAuction()) return;
-                resultShown = false;
-                winner = -1;
-                wheel.SetSegments(StreamSession.Destinations.Count, -1);
-                RefreshAuction();
-            }, true, 53);
-            endAuction = ActionButton(parent, "Закрыть ставки", 227, 561, 198, () => computer.Session.FinishAuction(), height: 53);
-            spinAuction = ActionButton(parent, "Крутить колесо", 434, 561, 198, StartSpin, height: 53);
-            acceptDestination = ActionButton(parent, "Подтвердить место", 645, 561, 337, () =>
-            {
-                if (AnsweredChats < RequiredChats)
-                {
-                    Notify("Direct", $"Сначала ответь всем в Direct ({AnsweredChats}/{RequiredChats}). Тебя ждут.", App.Direct, 5, 2);
-                    return;
-                }
-                computer.Session.AcknowledgeForest();
-            }, height: 53);
-            RefreshAuction();
-        }
-
-        private void RefreshAuction()
-        {
-            if (wheel == null || beginAuction == null) return;
-            var session = computer.Session;
-            var state = session.Auction;
-            bool bidding = state == StreamSession.AuctionState.Running;
-            int leader = 0, total = 0;
-            for (int i = 0; i < bidLabels.Length; i++)
-            {
-                int amount = session.BidAmount(i);
-                total += amount;
-                if (amount > session.BidAmount(leader)) leader = i;
-                bidLabels[i].text = Rub(amount);
-                bidderLabels[i].text = StreamDisplayName(session.Bidder(i)) ?? "—";
-                auctionRows[i].color = resultShown && i == winner ? Color.Lerp(Skin.surface, Skin.accent, .47f) : Skin.surface;
-            }
-            auctionTime.text = bidding ? $"00:{session.AuctionSecondsRemaining:00}" : state == StreamSession.AuctionState.Locked ? "ВНЕ ЭФИРА" : "ОЖИДАНИЕ";
-            auctionLead.text = total == 0 ? "Ставок пока нет" : "Лидирует: " + StreamSession.Destinations[leader];
-            auctionTotal.text = "Собрано: " + Rub(total);
-            auctionAnnouncement.text = resultShown && winner >= 0 ? StreamSession.Destinations[winner] :
-                spinning ? "Выбираем место…" : session.WinningDestination >= 0 ? "Можно крутить колесо" : "";
-            beginAuction.interactable = session.IsLive && !bidding && !spinning && state != StreamSession.AuctionState.AwaitingAcknowledgement
-                && (session.WinningDestination < 0 || resultShown);
-            endAuction.interactable = bidding && !spinning;
-            spinAuction.interactable = !bidding && !spinning && !resultShown && session.WinningDestination >= 0;
-            acceptDestination.gameObject.SetActive(resultShown && state == StreamSession.AuctionState.AwaitingAcknowledgement);
-            if (shownDonations != session.Donations.Count) RenderAuctionLog();
-        }
-
-        private void RenderAuctionLog()
-        {
-            if (auctionLog == null) return;
-            var donations = computer.Session.Donations;
-            shownDonations = donations.Count;
-            var lines = auctionHistory.Concat(donations.Select(item => $"{StreamDisplayName(item.Donor)}  ·  {Rub(item.Amount)}")).ToArray();
-            SetScrollText(auctionLog, auctionLogText,
-                lines.Length == 0 ? "Здесь появятся донаты и итоги аукционов." : string.Join("\n", lines), true);
-        }
-
-        private void StartSpin()
-        {
-            if (spinning || resultShown || computer.Session.WinningDestination < 0 ||
-                computer.Session.Auction == StreamSession.AuctionState.Running) return;
-            winner = computer.Session.WinningDestination;
-            spinFrom = Mathf.Repeat(wheelAngle, 360);
-            spinTo = spinFrom + 360 * 4 + Mathf.Repeat(winner * (360f / StreamSession.Destinations.Count) - spinFrom, 360);
-            spinElapsed = 0;
-            ticks = -1;
-            spinning = true;
-            RefreshAuction();
-        }
-
-        private void AdvanceSpin(float dt)
-        {
-            if (spinning)
-            {
-                spinElapsed += dt;
-                float t = Mathf.Clamp01(spinElapsed / 4.2f);
-                float travelled = t < .2f ? t * t / .4f : t < .55f ? t - .1f : .675f - (1 - t) * (1 - t) / .9f;
-                wheelAngle = Mathf.Lerp(spinFrom, spinTo, travelled / .675f);
-                wheel.rectTransform.localRotation = Quaternion.Euler(0, 0, wheelAngle);
-                int step = Mathf.FloorToInt(wheelAngle / (360f / StreamSession.Destinations.Count));
-                if (step != ticks)
-                {
-                    ticks = step;
-                    if (screen == Screen.Desktop && windows.TryGetValue(App.Auction, out var window) && !window.Minimized && window.Running)
-                        computer.Sound(Skin.tick, .36f);
-                }
-                if (t >= 1)
-                {
-                    spinning = false;
-                    resultShown = true;
-                    resultAlpha = 0;
-                    wheel.SetSegments(StreamSession.Destinations.Count, winner);
-                    string location = StreamSession.Destinations[winner];
-                    auctionHistory.Add($"Итог · {location}");
-                    if (auctionHistory.Count > 20) auctionHistory.RemoveAt(0);
-                    RenderAuctionLog();
-                    RefreshAuction();
-                    computer.Sound(Skin.result);
-                    Notify("Результат аукциона", location, App.Auction, 7, 2);
-                    if (computer.Session.Auction == StreamSession.AuctionState.AwaitingAcknowledgement)
-                        ScheduleAnonymousChat();
-                }
-            }
-            if (resultShown && resultAlpha < 1)
-            {
-                resultAlpha = Mathf.MoveTowards(resultAlpha, 1, dt / .25f);
-                auctionAnnouncement.alpha = resultAlpha;
-            }
-        }
-
         private void OnDonation(StreamSession.Donation donation, bool story)
         {
             if (screen != Screen.Off && computer.Session.AlertsEnabled)
                 donationAlerts.Enqueue(donation, story);
-            RenderAuctionLog();
         }
 
         private static string StreamDisplayName(string name) => name switch { "SYSTEM" => "Система", "Anonymous" => "Аноним", _ => name };

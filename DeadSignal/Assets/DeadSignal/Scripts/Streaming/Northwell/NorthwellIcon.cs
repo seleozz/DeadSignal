@@ -7,7 +7,8 @@ namespace DeadSignal.Streaming
     public sealed class NorthwellIcon : MaskableGraphic
     {
         public enum Glyph { Explorer, Broadcast, Orbit, Vault, Auction, Direct, Settings, Terminal,
-            Strikepoint, Rift, Trash, Launcher, Network, Volume, Lock, Streamic }
+            Strikepoint, Rift, Trash, Launcher, Network, Volume, Lock, Streamic,
+            Profile, Search, Chevron, ChatOutline, Check, DoubleCheck, Disc }
         [SerializeField] private Glyph shape;
         public Glyph Shape { get => shape; set { shape = value; SetVerticesDirty(); } }
 
@@ -72,6 +73,36 @@ namespace DeadSignal.Streaming
                     Path(mesh, 4,9, 4,4, 9,4); Path(mesh, 16,20, 21,20, 21,15);
                     Path(mesh, 8,6, 8,18, 18,12, 8,6);
                     break;
+                case Glyph.Profile:
+                    Arc(mesh, 12, 16, 3.8f, 0, 360, .65f);
+                    Arc(mesh, 12, 2, 8.1f, 0, 180, .65f);
+                    break;
+                case Glyph.Search:
+                    Arc(mesh, 10, 14, 6, 0, 360);
+                    Path(mesh, 14,10, 21,3);
+                    break;
+                case Glyph.Chevron:
+                    Path(mesh, 9,18, 15,12, 9,6);
+                    break;
+                case Glyph.ChatOutline:
+                    Path(mesh, 3,6, 3,20, 21,20, 21,6, 10,6, 5,2, 5,6, 3,6);
+                    break;
+                case Glyph.Check:
+                    Path(mesh, 5,11, 9,7, 19,17);
+                    break;
+                case Glyph.DoubleCheck:
+                    Path(mesh, 2,11, 6,7, 16,17); Path(mesh, 12,7, 22,17);
+                    break;
+                case Glyph.Disc:
+                    for (int i = 0; i < 32; i++)
+                    {
+                        int start = mesh.currentVertCount;
+                        Vertex(mesh, new Vector2(12, 12));
+                        Vertex(mesh, Point(12, 12, 12, (i + 1) * 11.25f));
+                        Vertex(mesh, Point(12, 12, 12, i * 11.25f));
+                        mesh.AddTriangle(start, start + 1, start + 2);
+                    }
+                    break;
             }
         }
 
@@ -82,14 +113,14 @@ namespace DeadSignal.Streaming
                     new Vector2(coordinates[i], coordinates[i + 1]));
         }
 
-        private void Arc(VertexHelper mesh, float x, float y, float radius, float from, float to)
+        private void Arc(VertexHelper mesh, float x, float y, float radius, float from, float to, float weight = .85f)
         {
             Vector2 previous = Point(x, y, radius, from);
             int steps = Mathf.CeilToInt((to - from) / 16);
             for (int i = 1; i <= steps; i++)
             {
                 Vector2 next = Point(x, y, radius, Mathf.Lerp(from, to, (float)i / steps));
-                Line(mesh, previous, next);
+                Line(mesh, previous, next, weight);
                 previous = next;
             }
         }
@@ -100,9 +131,9 @@ namespace DeadSignal.Streaming
             return new Vector2(x + Mathf.Cos(angle) * radius, y + Mathf.Sin(angle) * radius);
         }
 
-        private void Line(VertexHelper mesh, Vector2 a, Vector2 b)
+        private void Line(VertexHelper mesh, Vector2 a, Vector2 b, float weight = .85f)
         {
-            Vector2 n = Vector2.Perpendicular((b - a).normalized) * .85f;
+            Vector2 n = Vector2.Perpendicular((b - a).normalized) * weight;
             Add(mesh, a - n, a + n, b + n, b - n);
         }
 

@@ -40,7 +40,7 @@ namespace DeadSignal.Streaming
                 else if (app.HasValue) OpenApp(app.Value);
             });
             Paint(Box(panel, "Accent", 0, 0, 3, 109), Skin.accent);
-            var glyph = app.HasValue ? (NorthwellIcon.Glyph)app.Value : NorthwellIcon.Glyph.Launcher;
+            var glyph = app.HasValue ? AppGlyph(app.Value) : NorthwellIcon.Glyph.Launcher;
             AddIcon(Box(panel, "Icon", 14, 16, 27, 27), glyph, Skin.accent);
             ui.Label(Box(panel, "Title", 53, 12, 366, 34), title, 21);
             ui.Label(Box(panel, "Message", 53, 48, 359, 54), body, 19, TextAlignmentOptions.TopLeft, Skin.muted, true);

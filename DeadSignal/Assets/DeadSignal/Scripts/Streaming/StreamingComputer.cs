@@ -91,7 +91,7 @@ namespace DeadSignal.Streaming
         {
             if (IsOpen || player == null) return;
             operatorPlayer = player;
-            operatorPlayer.SetGameplayInputBlocked(true);
+            operatorPlayer.SetComputerInputMode(true);
             if (!hasShownDeskThought && !string.IsNullOrWhiteSpace(deskThoughtText))
             {
                 hasShownDeskThought = true;
@@ -152,7 +152,7 @@ namespace DeadSignal.Streaming
             desktop.Hide();
             screen = Screen.Closed;
             if (operatorPlayer != null)
-                operatorPlayer.SetGameplayInputBlocked(false);
+                operatorPlayer.SetComputerInputMode(false);
             operatorPlayer = null;
         }
 

@@ -8,7 +8,7 @@ namespace DeadSignal
     /// <summary>
     /// Список задач в левом верхнем углу. Новая задача выезжает с подсветкой и звуком,
     /// выполненная зачёркивается, отмечается галочкой и через пару секунд исчезает.
-    /// Прячется, пока игрок за компьютером / в инвентаре.
+    /// За компьютером список перемещается вправо и остаётся видимым.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class QuestHud : MonoBehaviour
@@ -32,7 +32,10 @@ namespace DeadSignal
         private FirstPersonController player;
         private PlayerHealth health;
         private Canvas canvas;
-        private CanvasGroup group;
+        private CanvasGroup panelGroup;
+        private RectTransform panel;
+        private RectTransform computerBackdrop;
+        private bool atComputer;
         private RectTransform list;
         private CanvasGroup banner;
         private TextMeshProUGUI bannerText;
@@ -70,13 +73,22 @@ namespace DeadSignal
             QuestLog.Completed -= OnCompleted;
             QuestLog.Cleared -= OnCleared;
             OnCleared();
+            panelGroup.alpha = 0f;
+            banner.alpha = 0f;
         }
 
         private void OnDestroy()
         {
+            if (panel != null) Destroy(panel.gameObject);
             if (canvas != null) Destroy(canvas.gameObject);
             if (newClip != null) Destroy(newClip);
             if (doneClip != null) Destroy(doneClip);
+        }
+
+        internal void SetComputerOverlay(RectTransform overlay)
+        {
+            if (panel == null) return;
+            panel.SetParent(overlay != null ? overlay : canvas.transform, false);
         }
 
         private void OnAdded(QuestLog.Quest quest)
@@ -111,8 +123,18 @@ namespace DeadSignal
 
         private void Update()
         {
-            bool visible = !player.IsInputBlocked && (health == null || !health.IsDead) && rows.Count > 0;
-            group.alpha = Mathf.MoveTowards(group.alpha, visible ? 1f : 0f, Time.unscaledDeltaTime * 5f);
+            bool usingComputer = player.IsUsingComputer;
+            if (atComputer != usingComputer)
+            {
+                atComputer = usingComputer;
+                Vector2 corner = new Vector2(atComputer ? 1f : 0f, 1f);
+                panel.anchorMin = panel.anchorMax = panel.pivot = corner;
+                panel.anchoredPosition = atComputer ? new Vector2(-46f, -64f) : new Vector2(46f, -42f);
+                computerBackdrop.gameObject.SetActive(atComputer);
+            }
+
+            bool visible = (!player.IsInputBlocked || atComputer) && (health == null || !health.IsDead) && rows.Count > 0;
+            panelGroup.alpha = Mathf.MoveTowards(panelGroup.alpha, visible ? 1f : 0f, Time.unscaledDeltaTime * 5f);
 
             float now = Time.unscaledTime;
             float y = 0f;
@@ -144,9 +166,11 @@ namespace DeadSignal
                 y -= RowHeight * fade;
             }
 
+            if (atComputer) computerBackdrop.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 48f - y);
+
             float bannerAge = now - bannerTime;
             banner.alpha = bannerAge < 0.3f ? bannerAge / 0.3f : bannerAge < 2.6f ? 1f : Mathf.Clamp01(1f - (bannerAge - 2.6f) / 0.5f);
-            if (player.IsInputBlocked) banner.alpha = 0f;
+            if (player.IsInputBlocked || !visible) banner.alpha = 0f;
         }
 
         private void ShowBanner(string caption, string title)
@@ -160,11 +184,15 @@ namespace DeadSignal
         private void BuildUi()
         {
             canvas = UiKit.Canvas("Quest HUD", 120);
-            group = canvas.GetComponent<CanvasGroup>();
-            group.alpha = 0f;
-
-            RectTransform panel = UiKit.Rect(canvas.transform, "Quests", new Vector2(46f, -42f), new Vector2(520f, 400f),
+            panel = UiKit.Rect(canvas.transform, "Quests", new Vector2(46f, -42f), new Vector2(520f, 400f),
                 new Vector2(0f, 1f), new Vector2(0f, 1f));
+            panelGroup = panel.gameObject.AddComponent<CanvasGroup>();
+            panelGroup.alpha = 0f;
+            panelGroup.interactable = false;
+            panelGroup.blocksRaycasts = false;
+            computerBackdrop = UiKit.RoundedImage(panel, "Computer Backdrop", UiKit.Panel).rectTransform;
+            Place(computerBackdrop, new Vector2(-14f, 10f), new Vector2(534f, 48f));
+            computerBackdrop.gameObject.SetActive(false);
             var accent = UiKit.Image(panel, "Accent", Cyan);
             Place(accent.rectTransform, new Vector2(0f, 0f), new Vector2(3f, 22f));
             var header = UiKit.Text(panel, "Header", "ЗАДАЧИ", 17f, UiKit.Muted);

@@ -66,6 +66,7 @@ namespace DeadSignal
         public bool IsSprinting => sprinting;
         /// <summary>Управление заблокировано (компьютер, инвентарь, сон и т.п.).</summary>
         public bool IsInputBlocked => gameplayInputBlocked || wakeScreen != null;
+        internal bool IsUsingComputer { get; private set; }
         public bool IsExhausted => exhausted;
 
         public bool HasGameplayFocus => !gameplayInputBlocked && Application.isFocused && Cursor.lockState == CursorLockMode.Locked;
@@ -91,6 +92,12 @@ namespace DeadSignal
                 ReleaseCursor();
             else if (isActiveAndEnabled && Application.isFocused)
                 CaptureCursor();
+        }
+
+        internal void SetComputerInputMode(bool enabled)
+        {
+            IsUsingComputer = enabled;
+            SetGameplayInputBlocked(enabled);
         }
 
         private void Awake()

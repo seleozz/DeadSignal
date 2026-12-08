@@ -25,7 +25,7 @@ namespace DeadSignal.Streaming
         private static readonly Color32 StreamicPurple = new(111, 63, 206, 255);
         private RectTransform orbitTabs, orbitHome, orbitPage;
         private TMP_InputField orbitAddress, orbitSearch;
-        private Button orbitBack, orbitForward, orbitStreamicAction, orbitAuctionAction;
+        private Button orbitBack, orbitForward, orbitStreamicAction;
         private ScrollRect orbitScroll;
         private TMP_Text orbitHeading, orbitBody;
         private NorthwellIcon orbitPageIcon;
@@ -54,7 +54,6 @@ namespace DeadSignal.Streaming
                 case App.Broadcast: BuildBroadcast(client); break;
                 case App.Orbit: BuildOrbit(client); break;
                 case App.Vault: BuildVault(client); break;
-                case App.Auction: BuildAuction(client); break;
                 case App.Direct: BuildDirect(client); break;
                 case App.Settings: BuildSettings(client); break;
                 case App.Terminal: BuildTerminal(client); break;
@@ -203,9 +202,9 @@ namespace DeadSignal.Streaming
             orbitPageIcon = mark.GetComponent<NorthwellIcon>();
             orbitHeading = ui.Label(Box(orbitPage, "PageTitle", 113, 24, 660, 67), "", 45);
             orbitStreamicAction = OrbitPageAction("В студию", () => OpenApp(App.Broadcast));
-            orbitAuctionAction = OrbitPageAction("К аукциону", () => OpenApp(App.Auction));
             orbitScroll = ui.Scroll(Fill(orbitPage, "PageContent", 26, 105, 26, 18));
             orbitBody = ui.ScrollText(orbitScroll, 26);
+            BuildAuctionPage(Fill(parent, "AuctionPage", 11, 110, 11, 12));
             RenderOrbit();
         }
 
@@ -231,7 +230,7 @@ namespace DeadSignal.Streaming
             ActionButton(searchBar, "Найти", 537, 7, 96, () => SubmitOrbitSearch(orbitSearch.text), true, 50);
 
             OrbitBookmark(center, "Streamic", StreamicAddress, NorthwellIcon.Glyph.Streamic, StreamicPurple, 177);
-            OrbitBookmark(center, "Auction", AuctionAddress, NorthwellIcon.Glyph.Auction, Skin.surface, 331);
+            OrbitBookmark(center, "Аукцион", AuctionAddress, NorthwellIcon.Glyph.Auction, Skin.surface, 331);
         }
 
         private void OrbitBookmark(RectTransform parent, string title, string address, NorthwellIcon.Glyph glyph, Color tile, float x)
@@ -279,7 +278,7 @@ namespace DeadSignal.Streaming
         {
             yield return new NorthwellContent.Page { address = StreamicAddress, title = "Streamic",
                 body = "Прямые трансляции и каналы авторов." };
-            yield return new NorthwellContent.Page { address = AuctionAddress, title = "Auction",
+            yield return new NorthwellContent.Page { address = AuctionAddress, title = "Аукцион",
                 body = "Голосуйте донатами за место следующего стрима." };
             yield return new NorthwellContent.Page { address = "relay.home", title = "Relay",
                 body = "Портал для авторов\n\nКанал готов к эфиру. Откройте Broadcast Studio, проверьте захват экрана и начните трансляцию." };
@@ -320,10 +319,12 @@ namespace DeadSignal.Streaming
             orbitAddress.SetTextWithoutNotify(address);
             string normalized = address.TrimEnd('/');
             bool home = normalized.Length == 0;
+            bool auction = online && !networkFault && AuctionAddress.Equals(normalized, StringComparison.OrdinalIgnoreCase);
             orbitHome.gameObject.SetActive(home);
-            orbitPage.gameObject.SetActive(!home);
+            orbitPage.gameObject.SetActive(!home && !auction);
+            auctionPage.gameObject.SetActive(auction);
             orbitStreamicAction.gameObject.SetActive(false);
-            orbitAuctionAction.gameObject.SetActive(false);
+            if (auction) { RefreshAuction(); return; }
             if (home) return;
 
             orbitPageIcon.Shape = NorthwellIcon.Glyph.Orbit;
@@ -340,13 +341,11 @@ namespace DeadSignal.Streaming
                 orbitHeading.text = page.title;
                 body = page.body;
                 bool streamic = StreamicAddress.Equals(page.address, StringComparison.OrdinalIgnoreCase);
-                bool auction = AuctionAddress.Equals(page.address, StringComparison.OrdinalIgnoreCase);
                 orbitStreamicAction.gameObject.SetActive(streamic);
-                orbitAuctionAction.gameObject.SetActive(auction);
-                if (streamic || auction)
+                if (streamic)
                 {
-                    orbitPageIcon.Shape = streamic ? NorthwellIcon.Glyph.Streamic : NorthwellIcon.Glyph.Auction;
-                    orbitPageIcon.color = streamic ? StreamicPurple : Skin.accent;
+                    orbitPageIcon.Shape = NorthwellIcon.Glyph.Streamic;
+                    orbitPageIcon.color = StreamicPurple;
                     orbitSiteDescription = body ?? "";
                     RefreshOrbitSite();
                     orbitScroll.verticalNormalizedPosition = 1;
@@ -376,27 +375,12 @@ namespace DeadSignal.Streaming
 
         private void RefreshOrbitSite()
         {
-            if (orbitPage == null || !orbitPage.gameObject.activeSelf || !online || networkFault) return;
+            if (orbitPage == null || !orbitPage.gameObject.activeSelf || !orbitStreamicAction.gameObject.activeSelf ||
+                !online || networkFault) return;
             var session = computer.Session;
-            string status;
-            if (orbitStreamicAction.gameObject.activeSelf)
-            {
-                status = session.IsLive
-                    ? $"В ЭФИРЕ · Зрители: {session.Viewers.ToString("N0", Russian)}\n\n{session.Title}"
-                    : "Канал вне эфира. Запустите трансляцию в Broadcast Studio.";
-            }
-            else if (orbitAuctionAction.gameObject.activeSelf)
-            {
-                string state = session.Auction switch
-                {
-                    StreamSession.AuctionState.Running => $"Ставки открыты · Осталось {session.AuctionSecondsRemaining} с",
-                    StreamSession.AuctionState.AwaitingAcknowledgement or StreamSession.AuctionState.Acknowledged => "Ставки закрыты",
-                    _ => "Ожидание нового аукциона"
-                };
-                var totals = StreamSession.Destinations.Select((destination, i) => $"{destination}  ·  {Rub(session.BidAmount(i))}");
-                status = state + "\n\n" + string.Join("\n", totals);
-            }
-            else return;
+            string status = session.IsLive
+                ? $"В ЭФИРЕ · Зрители: {session.Viewers.ToString("N0", Russian)}\n\n{session.Title}"
+                : "Канал вне эфира. Запустите трансляцию в Broadcast Studio.";
 
             string body = orbitSiteDescription + "\n\n" + status;
             if (orbitBody.text != body) SetScrollText(orbitScroll, orbitBody, body);

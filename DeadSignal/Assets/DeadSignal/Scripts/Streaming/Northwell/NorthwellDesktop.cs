@@ -13,12 +13,12 @@ namespace DeadSignal.Streaming
 {
     public sealed partial class NorthwellDesktop : MonoBehaviour
     {
-        public enum App { Explorer, Broadcast, Orbit, Vault, Auction, Direct, Settings, Terminal }
+        public enum App { Explorer, Broadcast, Orbit, Vault, Direct, Settings, Terminal }
 
         private enum Screen { Off, Boot, Lock, Unlocking, Desktop }
         private static readonly string[] AppNames =
-            { "This PC", "Broadcast Studio", "Orbit", "GameVault", "Auction", "Direct", "Settings", "Terminal" };
-        private static readonly int[] Pinned = { 0, 2, 5 };
+            { "This PC", "Broadcast Studio", "Orbit", "GameVault", "Direct", "Settings", "Terminal" };
+        private static readonly App[] Pinned = { App.Explorer, App.Orbit, App.Direct };
         private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
         private const string DateFormat = "dddd, d MMMM";
         private const float Bar = 62;
@@ -58,6 +58,7 @@ namespace DeadSignal.Streaming
 
         private NorthwellSkin Skin => ui.Skin;
         internal float Volume => volume;
+        internal RectTransform QuestOverlay { get; private set; }
 
         internal void Initialize(NorthwellComputer owner, Camera renderCamera, bool useGameClock, string start)
         {
@@ -70,6 +71,7 @@ namespace DeadSignal.Streaming
             online = PlayerPrefs.GetInt(Prefs + "Network", 1) != 0;
             if (useGameClock) SetStoryClock(start);
             BindShell();
+            QuestOverlay = Fill(root, "QuestOverlay");
             donationAlerts = new DonationAlertOverlay(desktop, Skin.font,
                 donation => $"{StreamDisplayName(donation.Donor)} — {DonationAlertOverlay.FormatAmount(donation.Amount)}",
                 story => computer.Sound(Skin.donation, story ? .46f : .28f));
@@ -188,6 +190,7 @@ namespace DeadSignal.Streaming
             lockDetails.alpha = 1;
             ((RectTransform)lockDetails.transform).anchoredPosition = Vector2.zero;
             if (showLock) lockScreen.SetAsLastSibling();
+            QuestOverlay.SetAsLastSibling();
             Hit(lockGroup, next == Screen.Lock);
             UpdatePreview();
             ClearSelection();
@@ -274,7 +277,7 @@ namespace DeadSignal.Streaming
                 lockScreen.gameObject.SetActive(true);
                 Hit(lockGroup, false);
             }
-            boot.SetAsLastSibling();
+            boot.SetSiblingIndex(root.childCount - 2);
         }
 
         internal bool HandleEscape()
@@ -362,6 +365,7 @@ namespace DeadSignal.Streaming
                     UpdatePreview();
                 }, () => TaskPosition(app));
                 windows.Add(app, window);
+                if (app == App.Direct) StyleDirectWindow(window);
                 BuildApp(app, window.client);
             }
 
@@ -374,13 +378,14 @@ namespace DeadSignal.Streaming
         private void FocusWindow(NorthwellWindow window)
         {
             if (active == window) return;
-            if (active != null) active.titleTint.color = Skin.graphite;
+            windows.TryGetValue(App.Direct, out NorthwellWindow direct);
+            if (active != null) active.titleTint.color = active == direct ? DirectColor.Header : Skin.graphite;
             active = window;
             if (window != null)
             {
                 window.transform.SetAsLastSibling();
-                window.titleTint.color = Skin.surface;
-                if (windows.TryGetValue(App.Direct, out NorthwellWindow direct) && direct == window) MarkRead();
+                window.titleTint.color = window == direct ? DirectColor.Header : Skin.surface;
+                if (window == direct) MarkRead();
             }
             RefreshTasks();
         }
@@ -389,11 +394,11 @@ namespace DeadSignal.Streaming
 
         private int TaskRank(App app)
         {
-            int rank = Array.IndexOf(Pinned, (int)app);
+            int rank = Array.IndexOf(Pinned, app);
             if (rank != -1) return rank;
             rank = Pinned.Length;
             for (int i = 0; i < (int)app; i++)
-                if (Array.IndexOf(Pinned, i) == -1 && windows.TryGetValue((App)i, out var window) && window.Running) rank++;
+                if (Array.IndexOf(Pinned, (App)i) == -1 && windows.TryGetValue((App)i, out var window) && window.Running) rank++;
             return rank;
         }
 
@@ -402,7 +407,7 @@ namespace DeadSignal.Streaming
             for (int i = 0; i < tasks.Length; i++)
             {
                 bool running = windows.TryGetValue((App)i, out var window) && window.Running;
-                tasks[i].gameObject.SetActive(running || Array.IndexOf(Pinned, i) >= 0);
+                tasks[i].gameObject.SetActive(running || Array.IndexOf(Pinned, (App)i) >= 0);
                 ((RectTransform)tasks[i].transform).anchoredPosition = new Vector2(82 + TaskRank((App)i) * 65, -5);
                 taskLights[i].color = !running ? Color.clear : window == active ? Skin.accent : Skin.muted;
             }
@@ -480,6 +485,7 @@ namespace DeadSignal.Streaming
         {
             networkFault = offline;
             RefreshStatus();
+            if (orbitAddress != null) RenderOrbit();
             if (offline) Notify("Сеть", "Подключение к сети потеряно.", App.Settings, 6, 2);
             OnStreamChanged();
         }
@@ -503,6 +509,11 @@ namespace DeadSignal.Streaming
 
         private void OnDestroy()
         {
+            if (directCorners != null)
+            {
+                Destroy(directCorners.texture);
+                Destroy(directCorners);
+            }
             if (!isInitialized || computer == null) return;
             computer.Session.DonationReceived -= OnDonation;
             computer.Session.Changed -= OnStreamChanged;
