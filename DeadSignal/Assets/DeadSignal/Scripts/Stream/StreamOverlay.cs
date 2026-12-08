@@ -1,4 +1,5 @@
 using System.Text;
+using DeadSignal.Streaming;
 using TMPro;
 using UnityEngine;
 
@@ -32,11 +33,13 @@ namespace DeadSignal
         private Canvas canvas;
         private CanvasGroup group, chatGroup, alertGroup;
         private TextMeshProUGUI liveLabel, chatLabel, alertTitle, alertText;
-        private RectTransform alertRect;
+        private RectTransform livePill, alertRect;
+        private float drivingLiveWidth;
         private float alertAt = -10f;
         private bool alertCreepy;
         private AudioSource audioSource;
         private AudioClip coinClip, bigClip, buzzClip;
+        private DonationAlertOverlay drivingDonations;
 
         private bool lastFlashlight;
         private float lastHealth;
@@ -100,6 +103,15 @@ namespace DeadSignal
 
         private void Start() => phone = GetComponent<PhoneScreen>();
 
+        internal void UseDonationAnimation(NorthwellSkin skin)
+        {
+            AudioClip chime = skin != null ? skin.donation : null;
+            drivingDonations = new DonationAlertOverlay((RectTransform)canvas.transform,
+                skin != null && skin.font != null ? skin.font : UiKit.Font,
+                donation => $"{(donation.Donor == "Anonymous" ? "Аноним" : donation.Donor)} — {DonationAlertOverlay.FormatAmount(donation.Amount)}",
+                story => audioSource.PlayOneShot(chime != null ? chime : story ? bigClip : coinClip, story ? .46f : .28f));
+        }
+
         private void Update()
         {
             bool inCabin = InCabin();
@@ -125,8 +137,15 @@ namespace DeadSignal
 
             RefreshLive();
             RefreshChat();
-            AnimateAlert();
-            AnimatePushes();
+            if (drivingDonations == null)
+            {
+                AnimateAlert();
+                AnimatePushes();
+            }
+            else if (!hidden)
+            {
+                drivingDonations.Advance(Time.unscaledDeltaTime);
+            }
         }
 
         // ───────────────────────────── События ─────────────────────────────
@@ -196,8 +215,21 @@ namespace DeadSignal
             int delta = StreamState.ViewerDelta;
             string trend = delta > 0 ? $"<color=#9FD37E>+{delta}</color>" : delta < 0 ? $"<color=#E08A5A>{delta}</color>" : "";
             bool blink = Mathf.Repeat(Time.unscaledTime, 1.2f) < 0.8f;
-            liveLabel.text = $"<color=#E0383A>{(blink ? "●" : " ")}</color> LIVE   <color=#8A9094>{StreamState.LiveTimeText}</color>" +
+            string text = $"<color=#E0383A>{(blink ? "●" : " ")}</color> LIVE   <color=#8A9094>{StreamState.LiveTimeText}</color>" +
                              $"      <color=#8A9094>ЗРИТЕЛЕЙ</color> <b>{StreamState.ViewersText}</b> <size=80%>{trend}</size>" + BatteryText();
+            if (liveLabel.text == text) return;
+            liveLabel.text = text;
+            if (Driving)
+            {
+                // Reserve a small amount of space and grow only when needed so the pill stays steady.
+                const float padding = 18f, widthStep = 12f;
+                float required = Mathf.Ceil((liveLabel.preferredWidth + 2f * padding) / widthStep) * widthStep;
+                if (required > drivingLiveWidth)
+                {
+                    drivingLiveWidth = required;
+                    livePill.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, drivingLiveWidth);
+                }
+            }
         }
 
         private void OnMessage(StreamState.Message message) { }
@@ -315,6 +347,12 @@ namespace DeadSignal
 
         private void OnDonation(StreamState.Message donation)
         {
+            if (drivingDonations != null)
+            {
+                drivingDonations.Enqueue(new StreamSession.Donation(donation.Nick, donation.Amount, donation.Text),
+                    donation.Nick == "Anonymous");
+                return;
+            }
             ShowPush(donation);
             audioSource.PlayOneShot(donation.Nick == "Anonymous" ? bigClip : coinClip, donation.Nick == "Anonymous" ? 0.35f : 0.18f);
             // Большая надпись по центру — только для крупных донатов (Аноним и т.п.).
@@ -342,10 +380,10 @@ namespace DeadSignal
             canvas = UiKit.Canvas("Stream Overlay", 110);
             group = canvas.GetComponent<CanvasGroup>();
 
-            RectTransform pill = UiKit.Rect(canvas.transform, "Live", new Vector2(-40f, -36f), new Vector2(640f, 50f),
+            livePill = UiKit.Rect(canvas.transform, "Live", new Vector2(-40f, -36f), new Vector2(640f, 50f),
                 new Vector2(1f, 1f), new Vector2(1f, 1f));
-            UiKit.RoundedImage(pill, "Background", new Color32(12, 15, 19, 200), stretch: true);
-            liveLabel = UiKit.Text(pill, "Label", "", 20f, UiKit.Ivory, TextAlignmentOptions.Center);
+            UiKit.RoundedImage(livePill, "Background", new Color32(12, 15, 19, 200), stretch: true);
+            liveLabel = UiKit.Text(livePill, "Label", "", 20f, UiKit.Ivory, TextAlignmentOptions.Center);
             liveLabel.textWrappingMode = TextWrappingModes.NoWrap;
             UiKit.Stretch(liveLabel.rectTransform);
 

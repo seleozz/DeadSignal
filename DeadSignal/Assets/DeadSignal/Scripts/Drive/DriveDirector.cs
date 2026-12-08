@@ -23,6 +23,7 @@ namespace DeadSignal
         [SerializeField] private float figureDistance = 1750f;
         [SerializeField] private float abandonedCarDistance = 900f;
         [SerializeField] private Transform trailStart;
+        [SerializeField] private Streaming.NorthwellSkin donationStyle;
 
         private StreamOverlay overlay;
         private DriveDashboard dashboard;
@@ -50,6 +51,7 @@ namespace DeadSignal
 
             overlay = car.gameObject.AddComponent<StreamOverlay>();
             overlay.Driving = true;
+            overlay.UseDonationAnimation(donationStyle);
             dashboard = car.GetComponentInChildren<DriveDashboard>();
             car.EdgeHit += OnEdgeHit;
 

@@ -30,6 +30,7 @@ namespace DeadSignal
         public enum Event { ItemPicked, ItemUsed, ItemDropped, FlashlightOn, FlashlightOff, Hurt, Slept, EnteredCabin, MapOpened, LowBattery, OwlSeen, OwlFled, BirdsPassed, TwigSnap }
 
         private const int MaxMessages = 60;
+        private const int DriveStartingViewers = 850;
         private static readonly List<Message> chat = new();
         private static readonly List<Message> donations = new();
         private static System.Random random = new();
@@ -81,8 +82,9 @@ namespace DeadSignal
             if (started) return;
             started = true;
             random = new System.Random(Environment.TickCount);
-            viewers = viewerTarget = 347f;
-            shownViewers = previousShown = 347;
+            int startingViewers = driving ? DriveStartingViewers : 347;
+            viewers = viewerTarget = startingViewers;
+            shownViewers = previousShown = startingViewers;
             nextChat = 1.5f;
             nextDonation = 15f;
             nextViewerStep = 1f;
@@ -105,12 +107,13 @@ namespace DeadSignal
 
         public static void Tick(float dt, Context context)
         {
-            if (!started) Begin();
+            if (!started) Begin(context.Driving);
             LiveSeconds += dt;
 
             // Онлайн.
             float minutes = LiveSeconds / 60f;
-            float baseline = context.Day <= 1 ? 347f + minutes * 22f
+            float baseline = context.Driving ? DriveStartingViewers + minutes * 55f
+                           : context.Day <= 1 ? 347f + minutes * 22f
                            : context.Day == 2 ? 2300f + minutes * 40f
                            : 17000f + minutes * 300f;
             if (context.Dark && !context.FlashlightOn) baseline *= 1.08f; // в темноте смотрят внимательнее
@@ -287,11 +290,25 @@ namespace DeadSignal
             Say(PickNoRepeat(pool));
         }
 
-        private static readonly (int amount, string text)[] DonationPool =
+        private static readonly (int amount, string text)[] DriveDonations =
         {
-            (100, "на батарейки"), (150, "держись там"), (200, "покажи что в кустах"), (300, "зайди в дом"),
-            (500, "поверни камеру назад"), (500, "зайди в заброшенный дом"), (250, "спой что-нибудь, страшно же"),
+            (100, "на бензин"), (150, "на кофе в дорогу"), (200, "включи что-нибудь для дороги"),
+            (250, "не гони на поворотах"), (300, "на мойку после этой дороги"),
+            (400, "сколько ещё до леса?"), (500, "за ночную поездку"),
+            (700, "держись дороги, обочины тут не видно")
+        };
+
+        private static readonly (int amount, string text)[] ForestDonations =
+        {
+            (100, "на батарейки"), (150, "держись там"), (200, "покажи что в кустах"),
+            (500, "поверни камеру назад"), (250, "спой что-нибудь, страшно же"),
             (1000, "иди на звук"), (700, "не выключай фонарь"), (3000, "проведи ночь без костра"), (400, "Мира передаёт привет")
+        };
+
+        private static readonly (int amount, string text)[] CabinDonations =
+        {
+            (100, "на свет в домике"), (200, "покажи, что внутри"), (300, "проверь окна"),
+            (500, "лучше прикрой дверь"), (700, "передохни в домике, мы подождём")
         };
 
         private static void RandomDonation(Context context)
@@ -299,10 +316,11 @@ namespace DeadSignal
             if (!anonymousDonated && (context.Day >= 2 || LiveSeconds > 900f))
             {
                 anonymousDonated = true;
-                Donate("Anonymous", 100_000, "Не пытайся уходить.");
+                Donate("Anonymous", 100_000, context.Driving ? "Не сворачивай." : "Не пытайся уходить.");
                 return;
             }
-            var (amount, text) = DonationPool[random.Next(DonationPool.Length)];
+            var pool = context.Driving ? DriveDonations : context.InCabin ? CabinDonations : ForestDonations;
+            var (amount, text) = pool[random.Next(pool.Length)];
             Donate(Nicks[random.Next(Nicks.Length)], amount, text);
         }
 
