@@ -46,6 +46,7 @@ namespace DeadSignal.Editor
 
         private static readonly Color FogColor = Hex("#0B0F16");
         private const string RoomScenePath = Root + "/Scenes/StreamerRoom.unity";
+        private const string MenuScenePath = Root + "/Scenes/MainMenu.unity";
 
         private readonly InputActionAsset input;
         private readonly System.Random rng = new System.Random(1337);
@@ -95,20 +96,22 @@ namespace DeadSignal.Editor
             Debug.Log("[ForestBuilder] Лес собран: " + ScenePath);
         }
 
-        /// <summary>Комната стримера — первая сцена, лес — вторая (нужно для перехода между сценами).</summary>
-        [MenuItem("DeadSignal/Add Scenes To Build (Room → Drive → Forest)")]
+        /// <summary>Главное меню — первая сцена, дальше комната стримера, дорога и лес (нужно для переходов между сценами).</summary>
+        [MenuItem("DeadSignal/Add Scenes To Build (Menu → Room → Drive → Forest)")]
         public static void EnsureBuildScenes()
         {
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
-            void Place(string scenePath, int index)
+            int next = 0;
+            void Place(string scenePath)
             {
                 scenes.RemoveAll(item => item.path == scenePath);
                 if (Load<SceneAsset>(scenePath) != null)
-                    scenes.Insert(Mathf.Min(index, scenes.Count), new EditorBuildSettingsScene(scenePath, true));
+                    scenes.Insert(Mathf.Min(next++, scenes.Count), new EditorBuildSettingsScene(scenePath, true));
             }
-            Place(RoomScenePath, 0);
-            Place(DriveScenePath, 1);
-            Place(ScenePath, 2);
+            Place(MenuScenePath);
+            Place(RoomScenePath);
+            Place(DriveScenePath);
+            Place(ScenePath);
             EditorBuildSettings.scenes = scenes.ToArray();
         }
 

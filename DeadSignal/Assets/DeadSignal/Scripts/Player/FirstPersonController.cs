@@ -393,7 +393,9 @@ namespace DeadSignal
             float scale = lookAction.activeControl?.device is Pointer
                 ? mouseSensitivity
                 : stickLookSpeed * Time.deltaTime;
-            Vector2 delta = lookAction.ReadValue<Vector2>() * scale;
+            // Чувствительность и инверсия — из настроек игрока (меню → Настройки).
+            Vector2 delta = lookAction.ReadValue<Vector2>() * (scale * GameSettings.MouseSensitivity);
+            if (GameSettings.InvertY) delta.y = -delta.y;
             transform.Rotate(0f, delta.x, 0f);
             pitch = Mathf.Clamp(pitch - delta.y, -85f, 85f);
             viewCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
