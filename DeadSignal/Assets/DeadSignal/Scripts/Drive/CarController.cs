@@ -4,9 +4,8 @@ using UnityEngine.InputSystem;
 namespace DeadSignal
 {
     /// <summary>
-    /// Аркадная машина, «привязанная» к маршруту: игрок жмёт газ/тормоз и рулит, на поворотах
-    /// дорога уводит машину к краю — надо подруливать. Съехать с маршрута нельзя: на обочине
-    /// трясёт, у кювета машину отбрасывает обратно. Вид — из-за руля, мышью можно осмотреться.
+    /// Аркадная машина с ручным рулением и движением в пределах маршрута.
+    /// На обочине трясёт, у кювета машина теряет скорость. Вид — из-за руля, с обзором мышью.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CarController : MonoBehaviour
@@ -15,12 +14,13 @@ namespace DeadSignal
         [SerializeField] private Transform eye;
         [SerializeField] private Transform steeringWheel;
         [SerializeField] private Transform[] wheels = new Transform[0];
+        [SerializeField] private float wheelRadius = 0.31f;
         [SerializeField] private Transform driverDoor;
         [SerializeField] private Light[] headlights = new Light[0];
 
         [Header("Езда")]
-        [SerializeField] private float maxSpeed = 15f;
-        [SerializeField] private float acceleration = 3.2f;
+        [SerializeField] private float maxSpeed = 25f;
+        [SerializeField] private float acceleration = 4.5f;
         [SerializeField] private float braking = 8f;
         [SerializeField] private float steerRate = 0.85f;
         [SerializeField] private float startDistance = 8f;
@@ -30,6 +30,8 @@ namespace DeadSignal
 
         private float s, lateral, yawOffset, speed, steer, wheelSpin;
         private float lookYaw, lookPitch, shake;
+        private Quaternion[] wheelRestRotations;
+        private Quaternion steeringRestRotation;
         private Vector3 eyeBase;
         private AudioSource engine, road, oneShots;
         private AudioClip engineClip, roadClip, thumpClip, hornClip;
@@ -42,6 +44,7 @@ namespace DeadSignal
         public float Speed => speed;
         public float Lateral => lateral;
         public float KilometresPerHour => speed * 3.6f;
+        public float MaxKilometresPerHour => maxSpeed * 3.6f;
         /// <summary>Управление отключено (катсцена) — машина катится сама.</summary>
         public bool InputLocked { get; set; }
         /// <summary>Скорость, к которой стремится машина без игрока (автопилот при остановке).</summary>
@@ -56,6 +59,10 @@ namespace DeadSignal
             s = startDistance;
             lateral = 0.6f; // правая полоса
             if (eye != null) eyeBase = eye.localPosition;
+            if (steeringWheel != null) steeringRestRotation = steeringWheel.localRotation;
+            wheelRestRotations = new Quaternion[wheels.Length];
+            for (int i = 0; i < wheels.Length; i++)
+                if (wheels[i] != null) wheelRestRotations[i] = wheels[i].localRotation;
             engineClip = EngineLoop();
             roadClip = RoadLoop();
             thumpClip = Thump();
@@ -117,7 +124,8 @@ namespace DeadSignal
             else
             {
                 float limit = Mathf.Abs(lateral) > route.RoadHalfWidth - 0.7f ? maxSpeed * 0.6f : maxSpeed;
-                if (throttle > 0f && speed < limit) speed += acceleration * throttle * (1f - speed / (limit + 4f)) * dt;
+                if (throttle > 0f && speed < limit)
+                    speed = Mathf.Min(limit, speed + acceleration * throttle * (1f - speed / (limit + 4f)) * dt);
                 if (brake > 0f) speed -= braking * brake * dt;
                 if (throttle <= 0f && brake <= 0f) speed -= 0.7f * dt; // накат
                 if (speed > limit) speed = Mathf.MoveTowards(speed, limit, braking * 0.5f * dt);
@@ -126,21 +134,30 @@ namespace DeadSignal
 
             steer = Mathf.MoveTowards(steer, steerInput, dt * 3f);
             float grip = Mathf.Clamp01(speed / 4f);
-            yawOffset += steer * steerRate * grip * dt;
-            if (Mathf.Abs(steerInput) < 0.05f) yawOffset = Mathf.MoveTowards(yawOffset, 0f, 0.12f * grip * dt); // лёгкий самовозврат руля
+            yawOffset += (InputLocked ? steer : steerInput) * steerRate * grip * dt;
 
             float ds = Mathf.Cos(yawOffset) * speed * dt;
-            yawOffset -= route.Curvature(s) * ds * 0.75f; // дорога поворачивает — машину уводит к краю
-            yawOffset = Mathf.Clamp(yawOffset, -0.6f, 0.6f);
+            if (InputLocked)
+                yawOffset = Mathf.Clamp(yawOffset - route.Curvature(s) * ds * 0.75f, -0.6f, 0.6f);
             lateral += Mathf.Sin(yawOffset) * speed * dt;
-            s = Mathf.Min(s + ds, route.Length - 1f);
+            float nextDistance = Mathf.Clamp(s + ds, 0f, Mathf.Max(0f, route.Length - 1f));
+            if (!InputLocked && nextDistance != s)
+            {
+                // Компенсируем поворот оси дороги, чтобы курс машины не менялся без ввода.
+                Vector3 previousForward = route.FlatForward(s);
+                Vector3 nextForward = route.FlatForward(nextDistance);
+                float roadTurn = Mathf.Atan2(Vector3.Cross(previousForward, nextForward).y,
+                    Vector3.Dot(previousForward, nextForward)) * Mathf.Rad2Deg;
+                yawOffset = Mathf.DeltaAngle(roadTurn, yawOffset * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+            }
+            s = nextDistance;
 
             // Края дороги.
             float edge = route.RoadHalfWidth + 0.5f;
             if (Mathf.Abs(lateral) > edge)
             {
                 lateral = Mathf.Sign(lateral) * edge;
-                yawOffset *= -0.25f;
+                if (InputLocked) yawOffset *= -0.25f;
                 if (Time.time - lastThump > 0.8f)
                 {
                     lastThump = Time.time;
@@ -170,14 +187,15 @@ namespace DeadSignal
 
         private void Animate(float dt, bool shoulder)
         {
-            wheelSpin += speed / 0.31f * Mathf.Rad2Deg * dt;
+            wheelSpin = Mathf.Repeat(wheelSpin + speed / wheelRadius * Mathf.Rad2Deg * dt, 360f);
             for (int i = 0; i < wheels.Length; i++)
             {
                 if (wheels[i] == null) continue;
                 float yaw = i < 2 ? steer * 22f : 0f; // первые два — передние
-                wheels[i].localRotation = Quaternion.Euler(wheelSpin, yaw, 90f);
+                wheels[i].localRotation = Quaternion.Euler(wheelSpin, yaw, 0f) * wheelRestRotations[i];
             }
-            if (steeringWheel != null) steeringWheel.localRotation = Quaternion.Euler(0f, 0f, -steer * 140f);
+            if (steeringWheel != null)
+                steeringWheel.localRotation = steeringRestRotation * Quaternion.AngleAxis(-steer * 140f, Vector3.forward);
 
             float speed01 = Mathf.Clamp01(speed / maxSpeed);
             engine.pitch = Mathf.Lerp(0.7f, 1.6f, speed01) + (InputLocked ? 0f : 0.05f);

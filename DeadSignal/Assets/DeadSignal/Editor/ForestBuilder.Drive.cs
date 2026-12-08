@@ -507,7 +507,49 @@ namespace DeadSignal.Editor
             SetArray(data.FindProperty("wheels"), parts.Wheels);
             SetArray(data.FindProperty("headlights"), parts.Headlights);
             data.ApplyModifiedPropertiesWithoutUndo();
+            ApplyPlayerSedan(controller);
             return controller;
+        }
+
+        internal static bool ApplyPlayerSedan(CarController controller)
+        {
+            const string sedanPath = Root + "/Art/DriveSedan/DriveSedan.prefab";
+            var prefab = Load<GameObject>(sedanPath);
+            if (prefab == null) return false;
+
+            Transform body = controller.transform.Find("Body");
+            Transform existing = body.Find(prefab.name);
+            var sedan = existing != null ? existing.gameObject : (GameObject)PrefabUtility.InstantiatePrefab(prefab, body);
+            var data = new SerializedObject(controller);
+            var wheels = new[] { "FrontLeft", "FrontRight", "RearLeft", "RearRight" };
+            SetArray(data.FindProperty("wheels"), System.Array.ConvertAll(wheels, sedan.transform.Find));
+            data.FindProperty("wheelRadius").floatValue = 0.346f;
+            data.FindProperty("steeringWheel").objectReferenceValue = sedan.transform.Find("Steering Column/Steering");
+            data.FindProperty("driverDoor").objectReferenceValue = sedan.transform.Find("Door");
+            data.ApplyModifiedPropertiesWithoutUndo();
+            controller.Eye.localPosition = new Vector3(-0.475f, 1.245f, -0.13f);
+
+            Transform phone = body.Find("Phone");
+            phone.localPosition = new Vector3(0.13f, 1.02f, 0.61f);
+            foreach (Light light in body.GetComponentsInChildren<Light>())
+            {
+                if (light.name == "Headlight")
+                    light.transform.localPosition = new Vector3(Mathf.Sign(light.transform.localPosition.x) * 0.71f, 0.73f, 2.48f);
+                else if (light.name == "Tail Glow")
+                {
+                    light.transform.localPosition = new Vector3(0f, 0.24f, -2.94f);
+                    light.intensity = 0.35f;
+                    light.range = 2.5f;
+                }
+            }
+            for (int i = body.childCount - 1; i >= 0; i--)
+            {
+                Transform child = body.GetChild(i);
+                if (child == sedan.transform || child == phone || child.name == "Headlight" || child.name == "Tail Glow")
+                    continue;
+                Object.DestroyImmediate(child.gameObject);
+            }
+            return true;
         }
 
         private static Transform Box(Transform parent, string name, Vector3 position, Vector3 size, Material material, Vector3? euler = null)

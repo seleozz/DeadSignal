@@ -25,12 +25,13 @@ namespace DeadSignal
         [SerializeField] private Transform trailStart;
 
         private StreamOverlay overlay;
+        private DriveDashboard dashboard;
         private CanvasGroup hudGroup, subtitleGroup, choiceGroup, hintGroup;
-        private TextMeshProUGUI routeLabel, subtitleLabel, choiceTitle, hintLabel;
+        private TextMeshProUGUI subtitleLabel, choiceTitle, hintLabel;
         private readonly TextMeshProUGUI[] choiceLabels = new TextMeshProUGUI[3];
         private RectTransform choiceTimer;
         private float subtitleUntil;
-        private bool gpsGlitch, cutscene;
+        private bool cutscene;
         private AudioSource sfx;
         private AudioClip staticClip, stepClip, doorClip, doorShutClip;
         private float lastEdgeLine = -20f, lastSpeedLine = -20f;
@@ -49,6 +50,7 @@ namespace DeadSignal
 
             overlay = car.gameObject.AddComponent<StreamOverlay>();
             overlay.Driving = true;
+            dashboard = car.GetComponentInChildren<DriveDashboard>();
             car.EdgeHit += OnEdgeHit;
 
             sfx = gameObject.AddComponent<AudioSource>();
@@ -65,11 +67,6 @@ namespace DeadSignal
         private void Update()
         {
             if (car == null) return;
-            float left = Mathf.Max(0f, Stop - car.Distance);
-            string distance = gpsGlitch ? "<color=#E0383A>?? км</color>" : left > 1000f ? $"{left / 1000f:0.0} км" : $"{Mathf.RoundToInt(left / 10f) * 10} м";
-            routeLabel.text = $"<color=#C9A46A>●</color>  Доехать до леса\n<size=78%><color=#8A9094>осталось</color> {distance}    " +
-                              $"<color=#8A9094>скорость</color> {Mathf.RoundToInt(car.KilometresPerHour)} км/ч</size>";
-
             hudGroup.alpha = Mathf.MoveTowards(hudGroup.alpha, cutscene ? 0f : 1f, Time.deltaTime * 3f);
             subtitleGroup.alpha = Mathf.MoveTowards(subtitleGroup.alpha, Time.time < subtitleUntil ? 1f : 0f, Time.deltaTime * 4f);
             hintGroup.alpha = Mathf.MoveTowards(hintGroup.alpha, Time.timeSinceLevelLoad < 14f && !cutscene ? 1f : 0f, Time.deltaTime * 2f);
@@ -171,11 +168,11 @@ namespace DeadSignal
 
             yield return At(0.52f);
             Say("Навигатор перестраивает маршрут... Хотя я никуда не сворачивал.", 4.5f);
-            gpsGlitch = true;
+            if (dashboard != null) dashboard.SetGpsSignalLost(true);
             StreamState.Post("SYSTEM", "GPS: потеря сигнала", StreamState.Kind.System);
             Chat("Gleb_Z", "у меня карта тоже глючит на стриме", 3f);
             yield return new WaitForSeconds(12f);
-            gpsGlitch = false;
+            if (dashboard != null) dashboard.SetGpsSignalLost(false);
             Say("О, вернулся. Ладно.", 2.5f);
 
             yield return At(0.6f);
@@ -423,11 +420,29 @@ namespace DeadSignal
         {
             Canvas canvas = UiKit.Canvas("Drive HUD", 105);
 
-            RectTransform route = UiKit.Rect(canvas.transform, "Route", new Vector2(40f, -36f), new Vector2(460f, 80f), new Vector2(0f, 1f), new Vector2(0f, 1f));
-            hudGroup = route.gameObject.AddComponent<CanvasGroup>();
-            UiKit.RoundedImage(route, "Back", new Color32(12, 15, 19, 190), stretch: true);
-            routeLabel = UiKit.Text(route, "Label", "", 22f, UiKit.Ivory, TextAlignmentOptions.Left);
-            UiKit.Stretch(routeLabel.rectTransform, 18f);
+            const float labelInset = 60f, rightPadding = 20f;
+            Vector2 topLeft = new Vector2(0f, 1f);
+            RectTransform objective = UiKit.Rect(canvas.transform, "Objective", new Vector2(40f, -36f), new Vector2(0f, 50f), topLeft, topLeft);
+            hudGroup = objective.gameObject.AddComponent<CanvasGroup>();
+            UiKit.RoundedImage(objective, "Back", new Color32(12, 15, 19, 200), stretch: true);
+
+            var badgeColor = Color.Lerp(UiKit.Panel, UiKit.Accent, 0.24f);
+            RectTransform badge = UiKit.RoundedImage(objective, "Waypoint Badge", badgeColor).rectTransform;
+            Vector2 leftMiddle = new Vector2(0f, 0.5f);
+            badge.anchorMin = badge.anchorMax = badge.pivot = leftMiddle;
+            badge.anchoredPosition = new Vector2(8f, 0f);
+            badge.sizeDelta = new Vector2(37f, 34f);
+            RectTransform waypoint = UiKit.Image(badge, "Waypoint", UiKit.Accent).rectTransform;
+            waypoint.sizeDelta = Vector2.one * 14f;
+            waypoint.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            UiKit.Image(waypoint, "Center", badgeColor).rectTransform.sizeDelta = Vector2.one * 8f;
+
+            var objectiveLabel = UiKit.Text(objective, "Label", "Доехать до леса", 24f, UiKit.Ivory, TextAlignmentOptions.Left);
+            objectiveLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            objective.sizeDelta = new Vector2(Mathf.Ceil(objectiveLabel.preferredWidth) + labelInset + rightPadding, objective.sizeDelta.y);
+            UiKit.Stretch(objectiveLabel.rectTransform);
+            objectiveLabel.rectTransform.offsetMin = new Vector2(labelInset, 0f);
+            objectiveLabel.rectTransform.offsetMax = new Vector2(-rightPadding, 0f);
 
             RectTransform subtitle = UiKit.Rect(canvas.transform, "Subtitle", new Vector2(0f, 150f), new Vector2(1300f, 70f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
             subtitleGroup = subtitle.gameObject.AddComponent<CanvasGroup>();
