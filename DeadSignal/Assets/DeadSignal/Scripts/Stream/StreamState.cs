@@ -286,6 +286,24 @@ namespace DeadSignal
             DonationReceived?.Invoke(message);
         }
 
+        /// <summary>Сообщение в чат от конкретного ника (сценарные события: петля леса и т.п.).</summary>
+        public static void Post(string nick, string text, Kind kind = Kind.Normal)
+        {
+            if (started) Add(nick, text, kind);
+        }
+
+        /// <summary>Сообщение в чат от случайного зрителя.</summary>
+        public static void PostRandom(string text)
+        {
+            if (started) Say(text);
+        }
+
+        /// <summary>Всплеск онлайна — событие «собирает» зрителей.</summary>
+        public static void Hype(float amount)
+        {
+            if (started) Bump(amount);
+        }
+
         private static void Say(string text) => Add(Nicks[random.Next(Nicks.Length)], text);
 
         private static void Add(string nick, string text, Kind kind = Kind.Normal)
