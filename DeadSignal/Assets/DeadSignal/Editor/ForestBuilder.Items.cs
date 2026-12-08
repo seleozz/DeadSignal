@@ -142,12 +142,17 @@ namespace DeadSignal.Editor
                 AddBoxCollider(root.gameObject, new Vector3(0f, 0.03f, 0f), new Vector3(0.26f, 0.08f, 0.3f));
             }
 
-            var pickup = new SerializedObject(root.gameObject.AddComponent<PickupInteractable>());
+            ConfigurePickup(root.gameObject, item, count, thought);
+            return root.gameObject;
+        }
+
+        private static void ConfigurePickup(GameObject target, InventoryItem item, int count, string thought)
+        {
+            var pickup = new SerializedObject(target.AddComponent<PickupInteractable>());
             pickup.FindProperty("item").objectReferenceValue = item;
             pickup.FindProperty("count").intValue = Mathf.Max(1, count);
             pickup.FindProperty("pickupThought").stringValue = thought ?? string.Empty;
             pickup.ApplyModifiedPropertiesWithoutUndo();
-            return root.gameObject;
         }
     }
 }
