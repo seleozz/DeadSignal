@@ -15,16 +15,20 @@ namespace DeadSignal
         private static readonly string[] ScreenModes = { "В ОКНЕ", "ПОЛНЫЙ ЭКРАН" };
 
         /// <summary>Заголовок страницы: крупное слово, моно-подпись и линия.</summary>
-        public static void Header(RectTransform page, string title, string subtitle)
+        public static void Header(RectTransform page, string title, string subtitle = null)
         {
             TextMeshProUGUI heading = MenuKit.Text(page, "Header", title, 52f, MenuKit.Ivory, TextAlignmentOptions.Left, spacing: 14f);
             MenuKit.Place(heading.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, 0f), new Vector2(860f, 64f));
-            TextMeshProUGUI sub = MenuKit.Text(page, "Subtitle", subtitle, 18f, MenuKit.Muted, TextAlignmentOptions.Left, mono: true, spacing: 4f);
-            MenuKit.Place(sub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(31f, -66f), new Vector2(860f, 26f));
+            if (subtitle != null)
+            {
+                TextMeshProUGUI sub = MenuKit.Text(page, "Subtitle", subtitle, 18f, MenuKit.Muted, TextAlignmentOptions.Left, mono: true, spacing: 4f);
+                MenuKit.Place(sub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(31f, -66f), new Vector2(860f, 26f));
+            }
+            float ruleY = subtitle == null ? -78f : -104f;
             Image rule = UiKit.Image(page, "Rule", MenuKit.Line);
-            MenuKit.Place(rule.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -104f), new Vector2(840f, 1f));
+            MenuKit.Place(rule.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, ruleY), new Vector2(840f, 1f));
             Image mark = UiKit.Image(page, "Mark", MenuKit.Red);
-            MenuKit.Place(mark.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -103.5f), new Vector2(56f, 2f));
+            MenuKit.Place(mark.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, ruleY + 0.5f), new Vector2(56f, 2f));
         }
 
         // ───────────────────────────── Настройки ─────────────────────────────
@@ -32,9 +36,9 @@ namespace DeadSignal
         public static MenuPage Settings(MenuStack stack, RectTransform parent, Vector2 anchor, Vector2 pivot, Vector2 position)
         {
             MenuPage page = stack.Add(new MenuPage(parent, "Settings", anchor, pivot, position, PageSize));
-            Header(page.Root, "НАСТРОЙКИ", "ЗВУК · УПРАВЛЕНИЕ · ИЗОБРАЖЕНИЕ");
+            Header(page.Root, "НАСТРОЙКИ");
             RectTransform rows = MenuKit.Node(page.Root, "Rows", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -124f), new Vector2(0f, 600f));
+                new Vector2(0f, -98f), new Vector2(0f, 600f));
 
             List<Vector2Int> resolutions = GameSettings.Resolutions();
             string[] resolutionLabels = ResolutionLabels(resolutions);

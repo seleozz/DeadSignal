@@ -107,9 +107,12 @@ namespace DeadSignal.Editor
             Box(doorway, "Wall West of Doorway", (-1.445f, 1.4f, -3.59f), (5.11f, 2.8f, 0.18f), plaster);
             Box(doorway, "Wall East of Doorway", (3.095f, 1.4f, -3.59f), (1.81f, 2.8f, 0.18f), plaster);
             Box(doorway, "Door Header", (1.65f, 2.48f, -3.59f), (1.08f, 0.64f, 0.18f), plaster);
-            foreach (float x in new[] { 1.135f, 2.165f })
-                Box(doorway, "Door Jamb", (x, 1.08f, -3.59f), (0.05f, 2.16f, 0.21f), walnut);
-            Box(doorway, "Door Trim", (1.65f, 2.135f, -3.59f), (1.03f, 0.05f, 0.21f), walnut);
+            var doorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Art/BlenderDoor/RoomDoor.prefab");
+            if (doorPrefab == null)
+                throw new InvalidOperationException("Missing the StreamerRoom door prefab.");
+            var door = (GameObject)PrefabUtility.InstantiatePrefab(doorPrefab, doorway);
+            door.transform.localPosition = new Vector3(1.65f, 0f, -3.59f);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(door.transform);
 
             Transform landing = Group("Exit Landing", room, (0, 0, -1));
             Box(landing, "Landing Floor", (1.65f, -0.10f, -3.30f), (1.26f, 0.20f, 1.30f), floor);
