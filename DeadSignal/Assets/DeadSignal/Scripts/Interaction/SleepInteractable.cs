@@ -18,8 +18,8 @@ namespace DeadSignal
         [SerializeField, Min(0f)] private float cooldown = 20f;
         [SerializeField] private string[] wakeThoughts =
         {
-            "Сколько я спал?.. Телефон говорит — сутки.",
-            "Стрим всё ещё идёт. Я его не выключал.",
+            "Шесть десять. За окном всё ещё темно.",
+            "До машины по той же тропе. Главное — не свернуть.",
         };
 
         private bool sleeping;
@@ -64,17 +64,19 @@ namespace DeadSignal
             yield return Fade(group, 0.7f, 0.35f, 0.5f);
             yield return Fade(group, 0.35f, 1f, 1.1f);
 
-            // Часы прокручиваются на сутки.
+            // За ночь часы проходят через полночь и доходят до утра следующего дня.
             float startHours = GameClock.Hours;
+            const float wakeHour = 6f + 10f / 60f;
+            float sleptHours = 24f * daysToSkip + wakeHour - startHours;
             const float spinSeconds = 2.4f;
             for (float t = 0f; t < spinSeconds; t += Time.unscaledDeltaTime)
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / spinSeconds);
-                GameClock.SetHours(startHours + 24f * daysToSkip * k);
+                GameClock.SetHours(startHours + sleptHours * k);
                 clock.text = GameClock.TimeText;
                 yield return null;
             }
-            GameClock.SetHours(startHours);
+            GameClock.SetHours(wakeHour);
             GameClock.AdvanceDays(daysToSkip);
             clock.text = GameClock.TimeText;
 

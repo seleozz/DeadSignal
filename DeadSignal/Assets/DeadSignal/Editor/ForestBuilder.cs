@@ -201,7 +201,7 @@ namespace DeadSignal.Editor
             for (float z = start; z <= end; z += 3f)
             {
                 float t = (z - start) / (end - start);
-                float x = center.x + Mathf.Sin(t * 6.1f) * 14f + Mathf.Sin(t * 15.7f + 1.3f) * 4f;
+                float x = ForestTrailPassage.TrailX(center.x, t);
                 path.Add(new Vector2(x, z));
             }
             clearing = path[path.Count / 2] + new Vector2(ClearingRadius * 0.6f, 0f);
@@ -765,23 +765,23 @@ namespace DeadSignal.Editor
             tree.position = World(position) + Vector3.down * 0.1f;
             tree.rotation = Quaternion.Euler(0f, 35f, 0f);
 
-            var trunk = Primitive(PrimitiveType.Cylinder, tree, "Trunk", new Vector3(0f, 3.2f, 0f), new Vector3(0.62f, 3.2f, 0.62f), deadWood, true);
-            Primitive(PrimitiveType.Cylinder, tree, "Branch A", new Vector3(0.75f, 4.6f, 0f), new Vector3(0.16f, 1.1f, 0.16f), deadWood, false)
-                .transform.localRotation = Quaternion.Euler(0f, 0f, -55f);
-            Primitive(PrimitiveType.Cylinder, tree, "Branch B", new Vector3(-0.6f, 5.4f, 0.2f), new Vector3(0.12f, 0.8f, 0.12f), deadWood, false)
-                .transform.localRotation = Quaternion.Euler(15f, 0f, 50f);
-            Primitive(PrimitiveType.Cylinder, tree, "Root Flare", new Vector3(0f, 0.25f, 0f), new Vector3(0.9f, 0.25f, 0.9f), deadWood, false);
-
-            Primitive(PrimitiveType.Cylinder, tree, "Red Ribbon", new Vector3(0f, 1.65f, 0f), new Vector3(0.66f, 0.05f, 0.66f), ribbon, false);
-            Primitive(PrimitiveType.Cube, tree, "Ribbon Tail A", new Vector3(0.05f, 1.35f, 0.34f), new Vector3(0.05f, 0.55f, 0.012f), ribbon, false)
-                .transform.localRotation = Quaternion.Euler(0f, 0f, 8f);
-            Primitive(PrimitiveType.Cube, tree, "Ribbon Tail B", new Vector3(-0.06f, 1.4f, 0.34f), new Vector3(0.05f, 0.45f, 0.012f), ribbon, false)
-                .transform.localRotation = Quaternion.Euler(0f, 0f, -12f);
-
-            Inspect(trunk.transform.parent.gameObject, "Осмотреть дерево",
+            AttachMarkedTreeModel(tree);
+            Inspect(tree.gameObject, "Осмотреть дерево",
                 new[] { "Мёртвое дерево с красной лентой.", "Кто-то пометил дорогу? Или это для меня?.." },
                 new[] { "Опять эта лента.", "Я же всё время шёл прямо..." });
             Reserve(tree.position, 2f);
+        }
+
+        private static void AttachMarkedTreeModel(Transform tree)
+        {
+            var model = Load<GameObject>(ArtPath + "/Trees/source/Marked Dead Tree.fbx");
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(model, tree);
+            instance.name = "Tree Model";
+
+            var collider = tree.gameObject.AddComponent<CapsuleCollider>();
+            collider.center = Vector3.up * 3.2f;
+            collider.height = 6.4f;
+            collider.radius = 0.31f;
         }
 
         private Vector3 Stump(Transform parent, Vector2 position)
@@ -1032,7 +1032,7 @@ namespace DeadSignal.Editor
             playerScript.FindProperty("inputActions").objectReferenceValue = input;
             playerScript.FindProperty("viewCamera").objectReferenceValue = camera;
             playerScript.FindProperty("showWakeScreen").boolValue = false;
-            playerScript.FindProperty("wakeThoughtText").stringValue = "Ну вот он, тот самый лес. Темно, хоть глаз выколи... Фонарик — [F].";
+            playerScript.FindProperty("wakeThoughtText").stringValue = "Ну вот он, тот самый лес. Темно, хоть глаз выколи...";
             playerScript.ApplyModifiedPropertiesWithoutUndo();
 
             (Text prompt, Image crosshair) = BuildHud();

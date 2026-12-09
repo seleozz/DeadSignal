@@ -24,6 +24,8 @@ namespace DeadSignal
         /// <summary>0 — ясно, 1 — густой туман. Можно использовать для событий/звуков.</summary>
         public float FogAmount { get; private set; }
 
+        public float PassageFogDensity { private get; set; }
+
         /// <summary>Принудительно нагнать туман (для скриптовых событий), секунд.</summary>
         public void ForceFog(float seconds) => forcedUntil = Time.time + seconds;
 
@@ -99,7 +101,7 @@ namespace DeadSignal
             FogAmount = Mathf.MoveTowards(FogAmount, target, Time.deltaTime / 6f);
 
             RenderSettings.fogColor = fogColor;
-            RenderSettings.fogDensity = Mathf.Lerp(clearDensity, foggyDensity, FogAmount);
+            RenderSettings.fogDensity = Mathf.Max(PassageFogDensity, Mathf.Lerp(clearDensity, foggyDensity, FogAmount));
         }
     }
 }
