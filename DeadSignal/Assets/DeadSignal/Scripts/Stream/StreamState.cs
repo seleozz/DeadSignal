@@ -30,6 +30,7 @@ namespace DeadSignal
 
         private const int MaxMessages = 60;
         private const int StartingViewers = 2400;
+        private const int DriveStartingViewers = 850;
         private static readonly List<Message> chat = new();
         private static readonly List<Message> donations = new();
         private static System.Random random = new();
@@ -81,8 +82,9 @@ namespace DeadSignal
             if (started) return;
             started = true;
             random = new System.Random(Environment.TickCount);
-            viewers = viewerTarget = StartingViewers;
-            shownViewers = previousShown = StartingViewers;
+            int startingViewers = driving ? DriveStartingViewers : StartingViewers;
+            viewers = viewerTarget = startingViewers;
+            shownViewers = previousShown = startingViewers;
             nextChat = 1.5f;
             nextDonation = 15f;
             nextViewerStep = 1f;
@@ -105,12 +107,13 @@ namespace DeadSignal
 
         public static void Tick(float dt, Context context)
         {
-            if (!started) Begin();
+            if (!started) Begin(context.Driving);
             LiveSeconds += dt;
 
             // Онлайн.
             float minutes = LiveSeconds / 60f;
-            float baseline = context.Day <= 1 ? StartingViewers + minutes * 135f
+            float baseline = context.Driving ? DriveStartingViewers + minutes * 55f
+                           : context.Day <= 1 ? StartingViewers + minutes * 135f
                            : context.Day == 2 ? 7200f + minutes * 260f
                            : 31000f + minutes * 630f;
             if (context.Dark && !context.FlashlightOn) baseline *= 1.08f; // в темноте смотрят внимательнее
@@ -287,11 +290,25 @@ namespace DeadSignal
             Say(PickNoRepeat(pool));
         }
 
-        private static readonly (int amount, string text)[] DonationPool =
+        private static readonly (int amount, string text)[] DriveDonations =
+        {
+            (100, "на бензин"), (150, "на кофе в дорогу"), (200, "включи что-нибудь для дороги"),
+            (250, "не гони на поворотах"), (300, "на мойку после этой дороги"),
+            (400, "сколько ещё до леса?"), (500, "за ночную поездку"),
+            (700, "держись дороги, обочины тут не видно")
+        };
+
+        private static readonly (int amount, string text)[] ForestDonations =
         {
             (100, "на батарейки"), (150, "держись там"), (200, "покажи что в кустах"),
             (500, "поверни камеру назад"), (250, "спой что-нибудь, страшно же"),
             (1000, "иди на звук"), (700, "не выключай фонарь"), (3000, "проведи ночь без костра"), (400, "Мира передаёт привет")
+        };
+
+        private static readonly (int amount, string text)[] CabinDonations =
+        {
+            (100, "на свет в домике"), (200, "покажи, что внутри"), (300, "проверь окна"),
+            (500, "лучше прикрой дверь"), (700, "передохни в домике, мы подождём")
         };
 
         private static void RandomDonation(Context context)
@@ -299,10 +316,11 @@ namespace DeadSignal
             if (!anonymousDonated && (context.Day >= 2 || LiveSeconds > 900f))
             {
                 anonymousDonated = true;
-                Donate("Anonymous", 100_000, "Не пытайся уходить.");
+                Donate("Anonymous", 100_000, context.Driving ? "Не сворачивай." : "Не пытайся уходить.");
                 return;
             }
-            var (amount, text) = DonationPool[random.Next(DonationPool.Length)];
+            var pool = context.Driving ? DriveDonations : context.InCabin ? CabinDonations : ForestDonations;
+            var (amount, text) = pool[random.Next(pool.Length)];
             Donate(Nicks[random.Next(Nicks.Length)], amount, text);
         }
 
@@ -319,24 +337,6 @@ namespace DeadSignal
             Push(message);
             Bump(amount >= 10_000 ? 0.4f : 0.06f);
             DonationReceived?.Invoke(message);
-        }
-
-        /// <summary>Сообщение в чат от конкретного ника (сценарные события: петля леса и т.п.).</summary>
-        public static void Post(string nick, string text, Kind kind = Kind.Normal)
-        {
-            if (started) Add(nick, text, kind);
-        }
-
-        /// <summary>Сообщение в чат от случайного зрителя.</summary>
-        public static void PostRandom(string text)
-        {
-            if (started) Say(text);
-        }
-
-        /// <summary>Всплеск онлайна — событие «собирает» зрителей.</summary>
-        public static void Hype(float amount)
-        {
-            if (started) Bump(amount);
         }
 
         private static void Say(string text) => Add(Nicks[random.Next(Nicks.Length)], text);

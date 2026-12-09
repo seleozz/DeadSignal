@@ -33,7 +33,10 @@ namespace DeadSignal
         private Canvas canvas;
         private CanvasGroup group, chatGroup;
         private TextMeshProUGUI liveLabel, chatLabel;
+        private RectTransform livePill;
+        private float drivingLiveWidth;
         private DonationAlertOverlay donationAlerts;
+        private NorthwellSkin donationSkin;
         private AudioSource audioSource;
         private AudioClip donationChime;
 
@@ -95,6 +98,8 @@ namespace DeadSignal
 
         private void Start() => phone = GetComponent<PhoneScreen>();
 
+        internal void UseDonationAnimation(NorthwellSkin skin) => donationSkin = skin;
+
         private void Update()
         {
             bool inCabin = InCabin();
@@ -120,7 +125,7 @@ namespace DeadSignal
 
             RefreshLive();
             RefreshChat();
-            donationAlerts.Advance(Time.unscaledDeltaTime);
+            if (!Driving || !hidden) donationAlerts?.Advance(Time.unscaledDeltaTime);
         }
 
         // ───────────────────────────── События ─────────────────────────────
@@ -190,8 +195,21 @@ namespace DeadSignal
             int delta = StreamState.ViewerDelta;
             string trend = delta > 0 ? $"<color=#9FD37E>+{delta}</color>" : delta < 0 ? $"<color=#E08A5A>{delta}</color>" : "";
             bool blink = Mathf.Repeat(Time.unscaledTime, 1.2f) < 0.8f;
-            liveLabel.text = $"<color=#E0383A>{(blink ? "●" : " ")}</color> LIVE   <color=#8A9094>{StreamState.LiveTimeText}</color>" +
+            string text = $"<color=#E0383A>{(blink ? "●" : " ")}</color> LIVE   <color=#8A9094>{StreamState.LiveTimeText}</color>" +
                              $"      <color=#8A9094>ЗРИТЕЛЕЙ</color> <b>{StreamState.ViewersText}</b> <size=80%>{trend}</size>" + BatteryText();
+            if (liveLabel.text == text) return;
+            liveLabel.text = text;
+            if (Driving)
+            {
+                // Reserve a small amount of space and grow only when needed so the pill stays steady.
+                const float padding = 18f, widthStep = 12f;
+                float required = Mathf.Ceil((liveLabel.preferredWidth + 2f * padding) / widthStep) * widthStep;
+                if (required > drivingLiveWidth)
+                {
+                    drivingLiveWidth = required;
+                    livePill.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, drivingLiveWidth);
+                }
+            }
         }
 
         private void OnMessage(StreamState.Message message) { }
@@ -231,6 +249,7 @@ namespace DeadSignal
         {
             bool anonymous = donation.Nick == "Anonymous";
             string donor = anonymous ? "Аноним" : donation.Nick;
+            donationAlerts ??= CreateDonationAlerts();
             donationAlerts.Enqueue(new StreamSession.Donation(donor, donation.Amount, donation.Text), anonymous);
         }
 
@@ -239,10 +258,10 @@ namespace DeadSignal
             canvas = UiKit.Canvas("Stream Overlay", 110);
             group = canvas.GetComponent<CanvasGroup>();
 
-            RectTransform pill = UiKit.Rect(canvas.transform, "Live", new Vector2(-40f, -36f), new Vector2(640f, 50f),
+            livePill = UiKit.Rect(canvas.transform, "Live", new Vector2(-40f, -36f), new Vector2(640f, 50f),
                 new Vector2(1f, 1f), new Vector2(1f, 1f));
-            UiKit.RoundedImage(pill, "Background", new Color32(12, 15, 19, 200), stretch: true);
-            liveLabel = UiKit.Text(pill, "Label", "", 20f, UiKit.Ivory, TextAlignmentOptions.Center);
+            UiKit.RoundedImage(livePill, "Background", new Color32(12, 15, 19, 200), stretch: true);
+            liveLabel = UiKit.Text(livePill, "Label", "", 20f, UiKit.Ivory, TextAlignmentOptions.Center);
             liveLabel.textWrappingMode = TextWrappingModes.NoWrap;
             UiKit.Stretch(liveLabel.rectTransform);
 
@@ -255,13 +274,18 @@ namespace DeadSignal
             chatLabel.lineSpacing = 6f;
             chatLabel.overflowMode = TextOverflowModes.Truncate;
             UiKit.Stretch(chatLabel.rectTransform, 14f);
+        }
 
-            donationAlerts = new DonationAlertOverlay((RectTransform)canvas.transform, UiKit.Font,
+        private DonationAlertOverlay CreateDonationAlerts()
+        {
+            TMP_FontAsset font = donationSkin != null && donationSkin.font != null ? donationSkin.font : UiKit.Font;
+            AudioClip chime = donationSkin != null && donationSkin.donation != null ? donationSkin.donation : donationChime;
+            return new DonationAlertOverlay((RectTransform)canvas.transform, font,
                 donation => $"{donation.Donor} — {DonationAlertOverlay.FormatAmount(donation.Amount)}",
                 story =>
                 {
-                    if (donationChime != null)
-                        audioSource.PlayOneShot(donationChime, story ? .46f : .28f);
+                    if (chime != null)
+                        audioSource.PlayOneShot(chime, story ? .46f : .28f);
                 });
         }
     }

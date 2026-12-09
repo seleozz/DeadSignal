@@ -17,6 +17,13 @@ namespace DeadSignal.Editor
         private const string DriveScenePath = Root + "/Scenes/Drive.unity";
         private const float DriveRouteLength = 2650f, DriveStep = 4f, DriveRoadHalf = 3.4f;
         private const float AbandonedCarAt = 900f, FigureAt = 1750f;
+        // Повороты чередуются. Подходы к брошенной машине, фигуре и шлагбауму оставлены прямыми.
+        private static readonly (float Start, float End, float Degrees)[] DriveBends =
+        {
+            (72f, 224f, 46f), (252f, 432f, -74f), (462f, 612f, 66f), (650f, 818f, -62f),
+            (978f, 1144f, 68f), (1172f, 1364f, -80f), (1392f, 1532f, 53f), (1560f, 1708f, -57f),
+            (1830f, 1986f, 63f), (2020f, 2188f, -66f), (2220f, 2392f, 69f), (2416f, 2504f, -26f)
+        };
 
         private DriveRoute driveRoute;
         private Material carPaint, carPaintRust, carBlack, carChrome, carGlass, carTire, carLamp, carTail, carSeat, carDash, carGauge,
@@ -90,6 +97,8 @@ namespace DeadSignal.Editor
             data.FindProperty("figureDistance").floatValue = FigureAt;
             data.FindProperty("abandonedCarDistance").floatValue = AbandonedCarAt;
             data.FindProperty("trailStart").objectReferenceValue = trail;
+            data.FindProperty("donationStyle").objectReferenceValue =
+                Load<Streaming.NorthwellSkin>(Root + "/Prefabs/Streaming/Northwell/NorthwellStyle.asset");
             data.ApplyModifiedPropertiesWithoutUndo();
             _ = abandoned;
         }
@@ -98,8 +107,15 @@ namespace DeadSignal.Editor
 
         private void BuildRoute(Transform world)
         {
+            var go = new GameObject("Route");
+            go.transform.SetParent(world, false);
+            driveRoute = go.AddComponent<DriveRoute>();
+            driveRoute.SetPoints(CreateDriveRoutePoints(), DriveRoadHalf, DriveRouteLength - 70f);
+        }
+
+        internal static List<Vector3> CreateDriveRoutePoints()
+        {
             var points = new List<Vector3>();
-            float heading = 0f;
             Vector2 p = Vector2.zero;
             float endHeight = 0f;
             for (float s = 0f; s <= DriveRouteLength + 0.01f; s += DriveStep)
@@ -110,16 +126,13 @@ namespace DeadSignal.Editor
                 h = Mathf.Lerp(h, endHeight, ending);
                 points.Add(new Vector3(p.x, h, p.y));
 
-                float k = (Mathf.PerlinNoise(s * 0.0045f, 1.3f) - 0.5f) * 2f / 85f;
-                k *= 1f - ending; // в конце — прямая
-                if (s < 60f) k = 0f; // старт — прямо
-                heading = Mathf.Clamp(heading + k * DriveStep, -0.95f, 0.95f);
+                float heading = 0f;
+                foreach (var bend in DriveBends)
+                    heading += Mathf.SmoothStep(0f, bend.Degrees, Mathf.InverseLerp(bend.Start, bend.End, s + DriveStep * 0.5f));
+                heading *= Mathf.Deg2Rad;
                 p += new Vector2(Mathf.Sin(heading), Mathf.Cos(heading)) * DriveStep;
             }
-            var go = new GameObject("Route");
-            go.transform.SetParent(world, false);
-            driveRoute = go.AddComponent<DriveRoute>();
-            driveRoute.SetPoints(points, DriveRoadHalf, DriveRouteLength - 70f);
+            return points;
         }
 
         private Vector3 RoadPoint(float s, float d) => driveRoute.Point(s) + driveRoute.Right(s) * d;
@@ -507,7 +520,49 @@ namespace DeadSignal.Editor
             SetArray(data.FindProperty("wheels"), parts.Wheels);
             SetArray(data.FindProperty("headlights"), parts.Headlights);
             data.ApplyModifiedPropertiesWithoutUndo();
+            ApplyPlayerSedan(controller);
             return controller;
+        }
+
+        internal static bool ApplyPlayerSedan(CarController controller)
+        {
+            const string sedanPath = Root + "/Art/DriveSedan/DriveSedan.prefab";
+            var prefab = Load<GameObject>(sedanPath);
+            if (prefab == null) return false;
+
+            Transform body = controller.transform.Find("Body");
+            Transform existing = body.Find(prefab.name);
+            var sedan = existing != null ? existing.gameObject : (GameObject)PrefabUtility.InstantiatePrefab(prefab, body);
+            var data = new SerializedObject(controller);
+            var wheels = new[] { "FrontLeft", "FrontRight", "RearLeft", "RearRight" };
+            SetArray(data.FindProperty("wheels"), System.Array.ConvertAll(wheels, sedan.transform.Find));
+            data.FindProperty("wheelRadius").floatValue = 0.346f;
+            data.FindProperty("steeringWheel").objectReferenceValue = sedan.transform.Find("Steering Column/Steering");
+            data.FindProperty("driverDoor").objectReferenceValue = sedan.transform.Find("Door");
+            data.ApplyModifiedPropertiesWithoutUndo();
+            controller.Eye.localPosition = new Vector3(-0.475f, 1.245f, -0.13f);
+
+            Transform phone = body.Find("Phone");
+            phone.localPosition = new Vector3(0.13f, 1.02f, 0.61f);
+            foreach (Light light in body.GetComponentsInChildren<Light>())
+            {
+                if (light.name == "Headlight")
+                    light.transform.localPosition = new Vector3(Mathf.Sign(light.transform.localPosition.x) * 0.71f, 0.73f, 2.48f);
+                else if (light.name == "Tail Glow")
+                {
+                    light.transform.localPosition = new Vector3(0f, 0.24f, -2.94f);
+                    light.intensity = 0.35f;
+                    light.range = 2.5f;
+                }
+            }
+            for (int i = body.childCount - 1; i >= 0; i--)
+            {
+                Transform child = body.GetChild(i);
+                if (child == sedan.transform || child == phone || child.name == "Headlight" || child.name == "Tail Glow")
+                    continue;
+                Object.DestroyImmediate(child.gameObject);
+            }
+            return true;
         }
 
         private static Transform Box(Transform parent, string name, Vector3 position, Vector3 size, Material material, Vector3? euler = null)
@@ -741,6 +796,29 @@ namespace DeadSignal.Editor
             figureEyes = Emissive(MaterialAsset("FigureEyes", Hex("#C8C2B0"), smoothness: 0.2f), Hex("#D8D2C0") * 0.5f);
             reflector = Emissive(MaterialAsset("RoadReflector", Hex("#B86A14"), smoothness: 0.9f), Hex("#FF8A1A") * 0.35f);
             hazardOrange = Emissive(MaterialAsset("CarHazard", Hex("#8A4A0A"), smoothness: 0.7f), Hex("#FF8A10") * 3f);
+        }
+
+        private static Material Emissive(Material material, Color emission)
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", emission);
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material Transparent(Material material)
+        {
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetFloat("_ZWrite", 0f);
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         private void SetupDriveLighting(Transform world)
