@@ -259,7 +259,7 @@ namespace DeadSignal
             while (car.Speed > 0.05f) yield return null;
 
             cutscene = true;
-            overlay.ForceHidden = true;
+            overlay.HideLiveStatus = true;
             yield return new WaitForSeconds(0.6f);
             car.EngineOff();
             Say("Приехали.", 2f);
@@ -286,7 +286,7 @@ namespace DeadSignal
             yield return Move(eye, p2, eye.rotation, p2, r2, 1.4f, bob: false);
 
             // Несколько шагов к тропе (фары светят в спину).
-            overlay.ForceHidden = false;
+            overlay.HideLiveStatus = false;
             Vector3 walkEnd = p2 + Flat(trail - p2).normalized * Mathf.Min(6f, Flat(trail - p2).magnitude);
             walkEnd.y = p2.y + (trail.y - car.transform.position.y) * 0.5f;
             Say("Ладно. Поехали... то есть пошли.", 3f);

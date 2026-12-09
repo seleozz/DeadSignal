@@ -7,7 +7,7 @@ namespace DeadSignal
     /// <summary>
     /// Оптимизация леса во время игры (работает и без пересборки локации):
     /// дальность отрисовки под туман, отключение лунных теней, скрытие объектов по расстоянию,
-    /// инстансинг террейна, тени ламп в домике — только когда игрок рядом.
+    /// настройка детализации террейна, тени ламп в домике — только когда игрок рядом.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ForestPerformance : MonoBehaviour
@@ -28,7 +28,7 @@ namespace DeadSignal
 
             foreach (Terrain terrain in Terrain.activeTerrains)
             {
-                terrain.drawInstanced = true;
+                // Используем режим из сцены, чтобы в сборке были нужные варианты шейдера Terrain.
                 terrain.heightmapPixelError = Mathf.Max(terrain.heightmapPixelError, 6f);
                 terrain.basemapDistance = Mathf.Min(terrain.basemapDistance, 80f);
                 terrain.detailObjectDistance = Mathf.Min(terrain.detailObjectDistance, grassDistance);

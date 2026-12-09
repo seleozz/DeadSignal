@@ -14,14 +14,13 @@ namespace DeadSignal
     public sealed class StreamOverlay : MonoBehaviour
     {
         private const int ChatLines = 7;
-        private const float ChatLifetime = 22f;
 
         [SerializeField, Min(1f)] private float cabinRadius = 4.5f;
 
         /// <summary>Эфир идёт из машины (другие реплики чата).</summary>
         public bool Driving { get; set; }
-        /// <summary>Спрятать интерфейс (катсцены).</summary>
-        public bool ForceHidden { get; set; }
+        /// <summary>Спрятать плашку LIVE и донаты во время катсцены, оставив чат.</summary>
+        public bool HideLiveStatus { get; set; }
 
         private FirstPersonController player;
         private Flashlight flashlight;
@@ -31,7 +30,7 @@ namespace DeadSignal
         private Transform cabin;
 
         private Canvas canvas;
-        private CanvasGroup group, chatGroup;
+        private CanvasGroup group, liveGroup, chatGroup;
         private TextMeshProUGUI liveLabel, chatLabel;
         private RectTransform livePill;
         private float drivingLiveWidth;
@@ -44,6 +43,7 @@ namespace DeadSignal
         private float lastHealth;
         private int lastDay, lastItemCount;
         private bool wasInCabin, usedThisFrame;
+        private StreamState.Message lastChatMessage;
         private readonly StringBuilder builder = new();
 
         private void Awake()
@@ -70,7 +70,6 @@ namespace DeadSignal
 
         private void OnEnable()
         {
-            StreamState.MessageAdded += OnMessage;
             StreamState.DonationReceived += OnDonation;
             if (inventory != null)
             {
@@ -81,7 +80,6 @@ namespace DeadSignal
 
         private void OnDisable()
         {
-            StreamState.MessageAdded -= OnMessage;
             StreamState.DonationReceived -= OnDonation;
             donationAlerts?.Clear();
             if (inventory != null)
@@ -119,13 +117,14 @@ namespace DeadSignal
             StreamState.Tick(Time.unscaledDeltaTime, context);
             DetectEvents(inCabin);
 
-            bool hidden = ForceHidden || (player != null && player.IsInputBlocked) || (health != null && health.IsDead);
+            bool hidden = (player != null && player.IsInputBlocked) || (health != null && health.IsDead);
             group.alpha = Mathf.MoveTowards(group.alpha, hidden ? 0f : 1f, Time.unscaledDeltaTime * 5f);
+            liveGroup.alpha = Mathf.MoveTowards(liveGroup.alpha, HideLiveStatus ? 0f : 1f, Time.unscaledDeltaTime * 5f);
             chatGroup.alpha = Mathf.MoveTowards(chatGroup.alpha, context.PhoneOpen ? 0f : 1f, Time.unscaledDeltaTime * 6f);
 
             RefreshLive();
             RefreshChat();
-            if (!Driving || !hidden) donationAlerts?.Advance(Time.unscaledDeltaTime);
+            if (!Driving || (!hidden && !HideLiveStatus)) donationAlerts?.Advance(Time.unscaledDeltaTime);
         }
 
         // ───────────────────────────── События ─────────────────────────────
@@ -212,8 +211,6 @@ namespace DeadSignal
             }
         }
 
-        private void OnMessage(StreamState.Message message) { }
-
         private string BatteryText()
         {
             if (phone == null) return "";
@@ -227,20 +224,26 @@ namespace DeadSignal
         private void RefreshChat()
         {
             var chat = StreamState.Chat;
-            builder.Clear();
-            float now = Time.unscaledTime;
+            var latest = chat.Count == 0 ? null : chat[chat.Count - 1];
+            if (latest == lastChatMessage) return;
+            lastChatMessage = latest;
+
+            // При переносах убираем старые реплики целиком, чтобы TMP не обрезал новые.
+            Rect bounds = chatLabel.rectTransform.rect;
             int start = Mathf.Max(0, chat.Count - ChatLines);
-            for (int i = start; i < chat.Count; i++)
+            string text;
+            do
             {
-                float age = now - chat[i].Time;
-                if (age > ChatLifetime) continue;
-                float alpha = Mathf.Clamp01((ChatLifetime - age) / 4f) * Mathf.Clamp01(age / 0.25f);
-                int a = Mathf.RoundToInt(alpha * 255f);
-                if (builder.Length > 0) builder.Append('\n');
-                builder.Append("<alpha=#").Append(a.ToString("X2")).Append('>').Append(StreamState.Render(chat[i]));
-            }
-            string text = builder.ToString();
-            if (chatLabel.text != text) chatLabel.text = text;
+                builder.Clear();
+                for (int i = start; i < chat.Count; i++)
+                {
+                    if (builder.Length > 0) builder.Append('\n');
+                    builder.Append(StreamState.Render(chat[i]));
+                }
+                text = builder.ToString();
+                start++;
+            } while (start < chat.Count && chatLabel.GetPreferredValues(text, bounds.width, Mathf.Infinity).y > bounds.height);
+            chatLabel.text = text;
         }
 
         // ───────────────────────────── Уведомления о донатах ─────────────────────────────
@@ -258,7 +261,10 @@ namespace DeadSignal
             canvas = UiKit.Canvas("Stream Overlay", 110);
             group = canvas.GetComponent<CanvasGroup>();
 
-            livePill = UiKit.Rect(canvas.transform, "Live", new Vector2(-40f, -36f), new Vector2(640f, 50f),
+            RectTransform liveUi = UiKit.Rect(canvas.transform, "Live Status", Vector2.zero, Vector2.zero);
+            UiKit.Stretch(liveUi);
+            liveGroup = liveUi.gameObject.AddComponent<CanvasGroup>();
+            livePill = UiKit.Rect(liveUi, "Live", new Vector2(-40f, -36f), new Vector2(640f, 50f),
                 new Vector2(1f, 1f), new Vector2(1f, 1f));
             UiKit.RoundedImage(livePill, "Background", new Color32(12, 15, 19, 200), stretch: true);
             liveLabel = UiKit.Text(livePill, "Label", "", 20f, UiKit.Ivory, TextAlignmentOptions.Center);
@@ -280,7 +286,7 @@ namespace DeadSignal
         {
             TMP_FontAsset font = donationSkin != null && donationSkin.font != null ? donationSkin.font : UiKit.Font;
             AudioClip chime = donationSkin != null && donationSkin.donation != null ? donationSkin.donation : donationChime;
-            return new DonationAlertOverlay((RectTransform)canvas.transform, font,
+            return new DonationAlertOverlay((RectTransform)liveGroup.transform, font,
                 donation => $"{donation.Donor} — {DonationAlertOverlay.FormatAmount(donation.Amount)}",
                 story =>
                 {
