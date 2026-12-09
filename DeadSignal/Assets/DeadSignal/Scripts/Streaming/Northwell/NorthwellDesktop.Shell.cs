@@ -38,10 +38,10 @@ namespace DeadSignal.Streaming
             windowLayer = Fill(desktop, "Windows", bottom: Bar);
 
             shortcuts = new Button[AppNames.Length];
-            int[] columns = { 0, 1, 2, 1, 2, 1, 2, 0 };
-            int[] rows = { 0, 0, 0, 1, 2, 3, 3, 3 };
+            int[] columns = { 0, 1, 2, 1, 1, 2, 0 };
+            int[] rows = { 0, 0, 0, 1, 3, 3, 3 };
             for (int i = 0; i < AppNames.Length; i++)
-                shortcuts[i] = Shortcut(AppNames[i], (NorthwellIcon.Glyph)i, 52 + columns[i] * 126, 54 + rows[i] * 124);
+                shortcuts[i] = Shortcut(AppNames[i], AppGlyph((App)i), 52 + columns[i] * 126, 54 + rows[i] * 124);
             extraShortcuts = new[]
             {
                 Shortcut("Streams", NorthwellIcon.Glyph.Explorer, 52, 178, "Стримы"),
@@ -69,7 +69,7 @@ namespace DeadSignal.Streaming
             taskLights = new Image[AppNames.Length];
             for (int i = 0; i < AppNames.Length; i++)
             {
-                tasks[i] = IconButton(taskbar, AppNames[i], (NorthwellIcon.Glyph)i, 82 + i * 65, 5, 59, 52, Skin.text);
+                tasks[i] = IconButton(taskbar, AppNames[i], AppGlyph((App)i), 82 + i * 65, 5, 59, 52, Skin.text);
                 taskLights[i] = Paint(Box(tasks[i].transform, "Running", 13, 49, 33, 2), Color.clear);
             }
             networkButton = Tray("Network", NorthwellIcon.Glyph.Network, 1575, 121, out trayNetwork);
@@ -93,7 +93,7 @@ namespace DeadSignal.Streaming
             {
                 var row = Box(appList, AppNames[i], 0, 0, 326, 42);
                 launchers[i] = ui.Button(row, "", null, transparent: true);
-                AddIcon(Box(row, "Icon", 11, 8, 26, 26), (NorthwellIcon.Glyph)i, Skin.text);
+                AddIcon(Box(row, "Icon", 11, 8, 26, 26), AppGlyph((App)i), Skin.text);
                 ui.Label(Fill(row, "Label", 51, 0, 10), AppNames[i], 21);
             }
             Paint(Box(launcher, "Divider", 12, 431, 326, 1), Skin.edge);
@@ -177,12 +177,23 @@ namespace DeadSignal.Streaming
             var column = new[]
             {
                 shortcuts[(int)App.Broadcast], shortcuts[(int)App.Orbit], shortcuts[(int)App.Vault],
-                extraShortcuts[2], extraShortcuts[3], shortcuts[(int)App.Auction],
+                extraShortcuts[2], extraShortcuts[3],
                 shortcuts[(int)App.Direct], shortcuts[(int)App.Settings]
             };
             for (int i = 0; i < column.Length; i++)
                 ((RectTransform)column[i].transform).anchoredPosition = new Vector2(52, -54 - i * 116);
         }
+
+        private static NorthwellIcon.Glyph AppGlyph(App app) => app switch
+        {
+            App.Explorer => NorthwellIcon.Glyph.Explorer,
+            App.Broadcast => NorthwellIcon.Glyph.Broadcast,
+            App.Orbit => NorthwellIcon.Glyph.Orbit,
+            App.Vault => NorthwellIcon.Glyph.Vault,
+            App.Direct => NorthwellIcon.Glyph.Direct,
+            App.Settings => NorthwellIcon.Glyph.Settings,
+            _ => NorthwellIcon.Glyph.Terminal
+        };
 
         private Button Shortcut(string name, NorthwellIcon.Glyph glyph, float x, float y, string label = null)
         {

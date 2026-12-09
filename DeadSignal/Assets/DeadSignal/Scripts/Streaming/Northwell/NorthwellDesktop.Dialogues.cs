@@ -1,7 +1,5 @@
 using System;
-using TMPro;
 using UnityEngine;
-using static DeadSignal.Streaming.NorthwellLayout;
 
 namespace DeadSignal.Streaming
 {
@@ -215,7 +213,7 @@ namespace DeadSignal.Streaming
         {
             if (!dialogue.Awaiting) return;
             dialogue.Awaiting = false;
-            messages[dialogue.Contact].Add(FormatMessage("Вы", choice.Text, true));
+            messages[dialogue.Contact].Add(new DirectMessage(choice.Text, Clock, own: true));
             computer.Sound(Skin.click);
 
             float at = Time.unscaledTime + 1.4f + choice.Text.Length * 0.02f;
@@ -253,22 +251,8 @@ namespace DeadSignal.Streaming
             RenderDirect();
         }
 
-        private void AppendSystemLine(string contact, string text)
-        {
-            if (string.IsNullOrEmpty(text)) return;
-            int index = Array.FindIndex(contactNames, name => string.Equals(name, contact, StringComparison.OrdinalIgnoreCase));
-            if (index < 0) return;
-            messages[index].Add($"<color=#7D8589><size=80%><i>{text}</i></size></color>");
-            RenderDirect();
-        }
-
-        private bool DialogueAwaiting(int contact)
-        {
-            if (dialogues == null) return false;
-            foreach (Dialogue dialogue in dialogues)
-                if (dialogue.Contact == contact && dialogue.Awaiting) return true;
-            return false;
-        }
+        private Dialogue FindDialogue(int contact) =>
+            dialogues == null ? null : Array.Find(dialogues, dialogue => dialogue.Contact == contact);
 
         /// <summary>Клавиши 1–4 выбирают ответ, когда открыт Direct.</summary>
         private void HandleChoiceKeys()
@@ -280,48 +264,11 @@ namespace DeadSignal.Streaming
                 : keyboard.digit2Key.wasPressedThisFrame || keyboard.numpad2Key.wasPressedThisFrame ? 1
                 : keyboard.digit3Key.wasPressedThisFrame || keyboard.numpad3Key.wasPressedThisFrame ? 2
                 : keyboard.digit4Key.wasPressedThisFrame || keyboard.numpad4Key.wasPressedThisFrame ? 3 : -1;
-            if (pressed < 0) return;
-            foreach (Dialogue dialogue in dialogues)
-            {
-                if (dialogue.Contact != directIndex || !dialogue.Awaiting) continue;
-                DialogueChoice[] choices = dialogue.Steps[dialogue.Step].Choices;
-                if (pressed < choices.Length) Choose(dialogue, choices[pressed]);
-                return;
-            }
-        }
-
-        private void RenderChoices()
-        {
-            if (choicePane == null) return;
-            ClearRows(choicePane);
-            Dialogue current = null;
-            if (dialogues != null)
-                foreach (Dialogue dialogue in dialogues)
-                    if (dialogue.Contact == directIndex && dialogue.Awaiting) current = dialogue;
-
-            if (current == null)
-            {
-                bool typing = pendingMessages.Exists(message => message.Contact == contactNames[directIndex]);
-                ui.Label(Box(choicePane, "Hint", 4, 6, 690, 34),
-                    typing ? "" : directIndex == 3 && messages[3].Count > 0 ? "Аноним не в сети." : "Ответить пока нечего.", 19,
-                    color: Skin.muted);
-                return;
-            }
-
-            DialogueChoice[] choices = current.Steps[current.Step].Choices;
-            float height = choices.Length > 3 ? 38 : 46, gap = choices.Length > 3 ? 4 : 6;
-            for (int i = 0; i < choices.Length; i++)
-            {
-                DialogueChoice choice = choices[i];
-                var button = ui.Button(Box(choicePane, "Choice " + i, 0, i * (height + gap), 700, height),
-                    $"{i + 1}.  {choice.Text}", () => Choose(current, choice), alignment: TextAlignmentOptions.MidlineLeft);
-                var label = button.GetComponentInChildren<TMP_Text>();
-                if (label != null)
-                {
-                    label.fontSize = choices.Length > 3 ? 18 : 19;
-                    label.overflowMode = TextOverflowModes.Ellipsis;
-                }
-            }
+            if (pressed < 0 || directSearch.isFocused) return;
+            Dialogue dialogue = FindDialogue(directIndex);
+            if (dialogue == null || !dialogue.Awaiting) return;
+            DialogueChoice[] choices = dialogue.Steps[dialogue.Step].Choices;
+            if (pressed < choices.Length) Choose(dialogue, choices[pressed]);
         }
     }
 }

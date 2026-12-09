@@ -23,7 +23,7 @@ namespace DeadSignal
 
             Add("stream", "Запустить эфир в Broadcast Studio", () => computer.Session.IsLive, "pc");
 
-            var auction = Add("auction", "Провести аукцион и крутить колесо", () => computer.AuctionDecided, "stream");
+            var auction = Add("auction", "Провести аукцион на auction.local в Orbit", () => computer.AuctionDecided, "stream");
             auction.OnComplete = () => Think("Лес. Ну конечно, лес.");
 
             Add("confirm", "Подтвердить место поездки", () =>

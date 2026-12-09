@@ -35,13 +35,15 @@ namespace DeadSignal.Streaming
             public readonly int Destination;
             public readonly string Bidder;
             public readonly int Amount;
-            public Bid(float at, int destination, string bidder, int amount)
-            { At = at; Destination = destination; Bidder = bidder; Amount = amount; }
+            public readonly bool BrowserOnly;
+            public Bid(float at, int destination, string bidder, int amount, bool browserOnly = false)
+            { At = at; Destination = destination; Bidder = bidder; Amount = amount; BrowserOnly = browserOnly; }
         }
 
         public static IReadOnlyList<string> Destinations { get; } = Array.AsReadOnly(new[]
         {
-            "Заброшенная больница", "Старая шахта", "Заброшенный завод", "Загадочный заброшенный лес"
+            "Заброшенная больница", "Старая шахта", "Заброшенный завод", "Загадочный заброшенный лес",
+            "Станция на болоте", "Затопленный карьер"
         });
 
         private static readonly ChatLine[] Audience =
@@ -97,12 +99,15 @@ namespace DeadSignal.Streaming
             new(2.0f, 0, "GhostHunter", 1_500),
             new(6.5f, 2, "Vika", 2_500),
             new(11.0f, 1, "Sidequest", 3_800),
+            new(14.0f, 4, "STATIC_91", 2_000, browserOnly: true),
             new(16.5f, 0, "Max228", 7_500),
             new(21.0f, 3, "moth", 4_000),
             new(26.0f, 2, "lumen", 9_000),
             new(31.5f, 1, "Lera", 8_000),
+            new(34.0f, 5, "velvet_fog", 6_500, browserOnly: true),
             new(37.0f, 2, "reanimator", 14_500),
             new(42.5f, 0, "Zmei_Gorynych", 16_000),
+            new(45.0f, 4, "Nocturne", 8_000, browserOnly: true),
             new(47.0f, 1, "Belyi_Shum", 19_500),
             // Ставки ПОСЛЕ 300к от Anonymous (50-я секунда) только на другие варианты, лес остаётся на 304 000 (4 000 + 300 000)
             new(53.0f, 2, "CyberCot", 21_000),
@@ -122,6 +127,7 @@ namespace DeadSignal.Streaming
 
         private readonly List<ChatLine> chat = new();
         private readonly List<Donation> donations = new();
+        private readonly List<(int Destination, Donation Donation)> auctionDonations = new();
         private readonly int[] bids = new int[Destinations.Count];
         private readonly string[] bidders = new string[Destinations.Count];
         private float liveElapsed;
@@ -167,6 +173,7 @@ namespace DeadSignal.Streaming
         public int ChatRevision { get; private set; }
         public IReadOnlyList<ChatLine> Chat => chat;
         public IReadOnlyList<Donation> Donations => donations;
+        internal IReadOnlyList<(int Destination, Donation Donation)> AuctionDonations => auctionDonations;
 
         public int BidAmount(int index) => bids[index];
         public string Bidder(int index) => bidders[index];
@@ -176,7 +183,7 @@ namespace DeadSignal.Streaming
         public bool StopStream()
         {
             if (!IsLive) return false;
-            if (Auction == AuctionState.Running) FinishAuction();
+            if (!manualAuction && Auction == AuctionState.Running) FinishAuction();
             IsLive = false;
             Changed?.Invoke();
             return true;
@@ -207,10 +214,10 @@ namespace DeadSignal.Streaming
 
         public bool StartAuction()
         {
-            if (!IsLive || Auction == AuctionState.Running || Auction == AuctionState.AwaitingAcknowledgement) return false;
-            if (!manualAuction && Auction != AuctionState.Ready) return false;
+            if (!IsLive || Auction != AuctionState.Ready) return false;
             Array.Clear(bids, 0, bids.Length);
             Array.Clear(bidders, 0, bidders.Length);
+            auctionDonations.Clear();
             bidIndex = 0;
             postAnonChatIndex = 0;
             auctionElapsed = 0;
@@ -235,14 +242,14 @@ namespace DeadSignal.Streaming
             anonymousDonationSentInAuction = true;
             bids[ForestIndex] += AnonymousAmount;
             bidders[ForestIndex] = "Anonymous";
-            AcceptDonation(new Donation("Anonymous", AnonymousAmount, AnonymousMessage), true);
+            AcceptAuctionDonation(ForestIndex, new Donation("Anonymous", AnonymousAmount, AnonymousMessage), true);
             AddChat("Lera", "Погодите. Кто это прислал?");
             Changed?.Invoke();
         }
 
         public bool FinishAuction()
         {
-            if (Auction != AuctionState.Running) return false;
+            if (Auction != AuctionState.Running || (manualAuction && auctionElapsed < AuctionLength)) return false;
             if (!anonymousDonationSentInAuction) TriggerAnonymousDonation();
             WinningDestination = 0;
             for (int i = 1; i < bids.Length; i++)
@@ -331,9 +338,9 @@ namespace DeadSignal.Streaming
                         bids[bid.Destination] += bid.Amount;
                         if (bid.Destination != ForestIndex || bids[ForestIndex] < AnonymousAmount)
                             bidders[bid.Destination] = bid.Bidder;
-                        AcceptDonation(new Donation(bid.Bidder, bid.Amount, Destinations[bid.Destination]), false);
+                        AcceptAuctionDonation(bid.Destination, new Donation(bid.Bidder, bid.Amount, Destinations[bid.Destination]), false);
                     }
-                    else
+                    else if (!bid.BrowserOnly)
                     {
                         bids[bid.Destination] = bid.Amount;
                         bidders[bid.Destination] = bid.Bidder;
@@ -372,6 +379,12 @@ namespace DeadSignal.Streaming
             if (donations.Count == (manualAuction ? 40 : 6)) donations.RemoveAt(0);
             donations.Add(donation);
             DonationReceived?.Invoke(donation, isStoryEvent);
+        }
+
+        private void AcceptAuctionDonation(int destination, Donation donation, bool isStoryEvent)
+        {
+            auctionDonations.Add((destination, donation));
+            AcceptDonation(donation, isStoryEvent);
         }
     }
 }

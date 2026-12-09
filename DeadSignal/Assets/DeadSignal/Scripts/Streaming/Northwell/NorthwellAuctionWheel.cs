@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,17 +9,39 @@ namespace DeadSignal.Streaming
     {
         private static readonly Color32[] Sectors =
         {
-            new(196, 146, 104, 255), new(130, 100, 79, 255), new(211, 121, 55, 255), new(109, 80, 63, 255), new(219, 171, 126, 255)
+            new(80, 155, 172, 255), new(175, 114, 157, 255), new(127, 153, 94, 255), new(218, 147, 76, 255),
+            new(100, 121, 179, 255), new(199, 110, 108, 255)
         };
 
-        private int count = 4;
+        private readonly float[] angles = new float[StreamSession.Destinations.Count];
         private int winner = -1;
 
-        internal void SetSegments(int value, int selected)
+        internal static Color SegmentColor(int index) => Sectors[index % Sectors.Length];
+
+        internal void SetSegments(IReadOnlyList<int> amounts, int total, int selected)
         {
-            count = Mathf.Max(1, value);
+            for (int i = 0; i < angles.Length; i++)
+                angles[i] = total > 0 ? 360f * amounts[i] / total : 0;
             winner = selected;
             SetVerticesDirty();
+        }
+
+        internal float SegmentCenter(int index)
+        {
+            float angle = angles[index] * .5f;
+            for (int i = 0; i < index; i++) angle += angles[i];
+            return angle;
+        }
+
+        internal int SegmentAtRotation(float rotation)
+        {
+            float angle = Mathf.Repeat(rotation, 360f);
+            for (int i = 0; i < angles.Length; i++)
+            {
+                angle -= angles[i];
+                if (angle < 0f) return i;
+            }
+            return -1;
         }
 
         protected override void OnPopulateMesh(VertexHelper mesh)
@@ -26,14 +49,19 @@ namespace DeadSignal.Streaming
             mesh.Clear();
             float radius = Mathf.Min(rectTransform.rect.width, rectTransform.rect.height) * .5f;
             Vector2 origin = rectTransform.rect.center;
-            for (int i = 0; i < count; i++)
+            float edge = 90f;
+            for (int i = 0; i < angles.Length; i++)
             {
-                float width = 360f / count;
-                float angle = 90 - i * width - width * .5f;
-                Color fill = winner == i ? new Color32(246, 145, 71, 255) : Sectors[i % Sectors.Length];
+                float width = angles[i];
+                if (width <= 0f) continue;
+                float angle = edge - width;
+                edge = angle;
+                float inset = Mathf.Min(.65f, width * .15f);
+                Color fill = SegmentColor(i);
+                if (winner == i) fill = Color.Lerp(fill, Color.white, .18f);
                 Ring(mesh, origin, 0, radius, angle, width, new Color32(21, 20, 19, 255));
-                Ring(mesh, origin, 0, radius - 5, angle + .65f, width - 1.3f, fill);
-                Ring(mesh, origin, radius - 12, radius - 5, angle + .65f, width - 1.3f, Color.Lerp(fill, Color.black, .16f));
+                Ring(mesh, origin, 0, radius - 5, angle + inset, width - 2f * inset, fill);
+                Ring(mesh, origin, radius - 12, radius - 5, angle + inset, width - 2f * inset, Color.Lerp(fill, Color.black, .16f));
             }
             Ring(mesh, origin, 0, 15, 0, 360, new Color32(30, 28, 26, 255));
             Ring(mesh, origin, 0, 6, 0, 360, new Color32(179, 173, 163, 255));

@@ -24,6 +24,7 @@ namespace DeadSignal.Streaming
         private Mode mode;
         private NorthwellDesktop desktop;
         private FirstPersonController player;
+        private QuestHud questHud;
         private Camera displayCamera;
         private RenderTexture displayTexture, screenFeed, frameCapture;
         private Camera portraitCamera;
@@ -64,9 +65,10 @@ namespace DeadSignal.Streaming
             EnsureDisplay();
             if (!powered) PowerOn();
             player = operatorPlayer;
+            questHud = QuestBootstrap.EnsureRoomQuests(player);
             originalPosition = playerCamera.transform.localPosition;
             originalRotation = playerCamera.transform.localRotation;
-            player.SetGameplayInputBlocked(true);
+            player.SetComputerInputMode(true);
             entryFrame = Time.frameCount;
             Cursor.visible = false;
             MoveCamera(Mode.Entering, monitorView.position, monitorView.rotation);
@@ -75,6 +77,7 @@ namespace DeadSignal.Streaming
         public void Exit()
         {
             if (mode == Mode.Room || mode == Mode.Leaving) return;
+            if (questHud != null) questHud.SetComputerOverlay(null);
             desktop?.SetPresentation(displayCamera, false);
             if (playerCamera != null)
             {
@@ -115,6 +118,7 @@ namespace DeadSignal.Streaming
                         mode = Mode.Desktop;
                         entryFrame = Time.frameCount;
                         desktop.SetPresentation(displayCamera, true);
+                        if (questHud != null) questHud.SetComputerOverlay(desktop.QuestOverlay);
                         Cursor.visible = true;
                     }
                 }
@@ -303,9 +307,11 @@ namespace DeadSignal.Streaming
 
         private void RestorePlayer()
         {
+            if (questHud != null) questHud.SetComputerOverlay(null);
+            questHud = null;
             if (playerCamera != null && mode != Mode.Room)
                 playerCamera.transform.SetLocalPositionAndRotation(originalPosition, originalRotation);
-            if (player != null) player.SetGameplayInputBlocked(false);
+            if (player != null) player.SetComputerInputMode(false);
             if (player != null && !Application.isFocused) Cursor.visible = true;
             player = null;
             mode = Mode.Room;
