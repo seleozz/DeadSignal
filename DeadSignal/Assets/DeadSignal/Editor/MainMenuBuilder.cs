@@ -129,7 +129,7 @@ namespace DeadSignal.Editor
             var occupied = new List<Vector3>();
             BuildFraming(world, occupied);
             GameObject figure = BuildFigure(world, occupied);
-            ScatterTrees(world, occupied, rng);
+            ScatterTrees(world, eye.GetComponent<Camera>(), occupied, rng);
             ScatterUndergrowth(world, rng);
             BuildSnow(world, eye);
             BuildMist(world);
@@ -271,12 +271,31 @@ namespace DeadSignal.Editor
             PlaceTree("DeadSpruce1", 5.2f, 9.5f, 160f, 1.1f);
             PlaceTree("Spruce1", -6.5f, 11f, 200f, 1.15f);
             PlaceTree("Spruce5", 6.8f, 13.5f, 90f, 1.2f);
-            PlaceTree("Pine", -2.2f, 23f, 10f, 1.1f);
+            PlaceTree("Spruce1", -2.2f, 23f, 10f, 1.1f);
 
             Transform props = Group("Props", world);
             Spawn(props, Prefab("FallenLog"), new Vector3(-2.6f, 0f, 9.5f), 72f, 1f);
-            Spawn(props, Prefab("Boulder"), new Vector3(3.6f, 0f, 7.5f), 30f, 0.5f);
+            PlaceBoulder(props, new Vector3(3.6f, 0f, 7.5f), Quaternion.Euler(0f, 30f, 0f), Vector3.one * 0.5f);
             Spawn(props, Prefab("FallenBranches2"), new Vector3(0.4f, 0f, 4.2f), 15f, 0.9f);
+        }
+
+        private static Transform PlaceBoulder(Transform parent, Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(MenuArtPath + "/MenuBoulder.obj");
+            var template = Prefab("Boulder");
+            if (mesh == null || template == null) return null;
+
+            var source = template.GetComponentInChildren<MeshRenderer>();
+            Matrix4x4 model = template.transform.worldToLocalMatrix * source.transform.localToWorldMatrix;
+            Transform root = Group("Boulder", parent);
+            root.SetLocalPositionAndRotation(position, rotation);
+            root.localScale = scale;
+            Transform shape = Group("Boulder Mesh", root);
+            shape.SetLocalPositionAndRotation(model.GetColumn(3), model.rotation);
+            shape.localScale = model.lossyScale;
+            shape.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            shape.gameObject.AddComponent<MeshRenderer>().sharedMaterials = source.sharedMaterials;
+            return root;
         }
 
         /// <summary>Фигура у тропы, наполовину за елью. По умолчанию выключена — включает MainMenu при сбое.</summary>
@@ -328,7 +347,7 @@ namespace DeadSignal.Editor
             return part.transform;
         }
 
-        private static void ScatterTrees(Transform world, List<Vector3> occupied, System.Random rng)
+        private static void ScatterTrees(Transform world, Camera camera, List<Vector3> occupied, System.Random rng)
         {
             var pool = new List<GameObject>();
             void Add(string name, int weight)
@@ -340,7 +359,7 @@ namespace DeadSignal.Editor
             for (int i = 1; i <= 5; i++) Add("Spruce" + i, 3);
             Add("DeadSpruce1", 1);
             Add("DeadSpruce2", 1);
-            Add("Pine", 1);
+            Add("Spruce1", 1);
             if (pool.Count == 0) return;
 
             Transform group = Group("Trees", world);
@@ -356,6 +375,30 @@ namespace DeadSignal.Editor
                 occupied.Add(new Vector3(x, 0f, z));
                 Spawn(group, pool[rng.Next(pool.Count)], new Vector3(x, 0f, z), Range(rng, 0f, 360f), Range(rng, 0.85f, 1.3f));
                 placed++;
+            }
+            PruneScatteredTrees(group, camera);
+        }
+
+        private static void PruneScatteredTrees(Transform group, Camera camera)
+        {
+            // Запас на широкий экран и покачивание камеры телефона.
+            Matrix4x4 projection = Matrix4x4.Perspective(camera.fieldOfView + 8f, 21f / 9f,
+                camera.nearClipPlane, camera.farClipPlane);
+            Plane[] view = GeometryUtility.CalculateFrustumPlanes(projection * camera.worldToCameraMatrix);
+            for (int i = group.childCount - 1; i >= 0; i--)
+            {
+                Transform tree = group.GetChild(i);
+                if (tree.localPosition.z > 50f && i % 2 == 0)
+                {
+                    Object.DestroyImmediate(tree.gameObject);
+                    continue;
+                }
+
+                var lod = tree.GetComponent<LODGroup>();
+                if (lod == null || lod.lodCount == 0) continue;
+                bool visible = System.Array.Exists(lod.GetLODs()[0].renderers,
+                    renderer => renderer != null && GeometryUtility.TestPlanesAABB(view, renderer.bounds));
+                if (!visible) Object.DestroyImmediate(tree.gameObject);
             }
         }
 
