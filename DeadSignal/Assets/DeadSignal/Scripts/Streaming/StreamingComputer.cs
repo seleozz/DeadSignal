@@ -185,13 +185,15 @@ namespace DeadSignal.Streaming
         {
             if (!story)
             {
-                if (session.AlertsEnabled && donationChime != null) audioOutput.PlayOneShot(donationChime, 0.31f);
+                var clip = GameplayAudio.Donation(false, donationChime);
+                if (session.AlertsEnabled && clip != null) audioOutput.PlayOneShot(clip, 0.31f);
                 return;
             }
 
             if (hasShownAnonymousAlert) return;
             hasShownAnonymousAlert = true;
-            if (session.AlertsEnabled && anonymousAlert != null) audioOutput.PlayOneShot(anonymousAlert, 0.42f);
+            var storyClip = GameplayAudio.Donation(true, anonymousAlert);
+            if (session.AlertsEnabled && storyClip != null) audioOutput.PlayOneShot(storyClip, 0.42f);
         }
 
         private void NotifyForestAccepted() => ForestAccepted?.Invoke();

@@ -14,6 +14,13 @@ namespace DeadSignal
     public static class GameSettings
     {
         private const string Prefix = "DeadSignal.Settings.";
+        private const int DefaultFrameRateLimit = 60;
+        private static readonly int[] FrameRateOptions = { 30, 60, 90, 120, 144, -1 };
+        internal static readonly string[] FrameRateLabels = Array.ConvertAll(FrameRateOptions,
+            fps => fps < 0 ? "БЕЗ ЛИМИТА" : $"{fps} FPS");
+#if UNITY_STANDALONE && !UNITY_EDITOR
+        private static FrameRateController frameRateController;
+#endif
 
         public const float DefaultVolume = 0.8f;
         public const float MinSensitivity = 0.2f, MaxSensitivity = 3f;
@@ -27,6 +34,8 @@ namespace DeadSignal
         public static Vector2Int Resolution { get; private set; }
         public static int Quality { get; private set; }
         public static bool VSync { get; private set; } = true;
+        public static int FrameRateLimit { get; private set; } = DefaultFrameRateLimit;
+        internal static int FrameRateOption => Array.IndexOf(FrameRateOptions, FrameRateLimit);
 
         public static event Action Changed;
 
@@ -37,6 +46,9 @@ namespace DeadSignal
         {
             Changed = null;
             qualityLabels = null;
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            frameRateController = null;
+#endif
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -44,6 +56,9 @@ namespace DeadSignal
         {
             Load();
             AudioListener.volume = MasterVolume;
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            frameRateController = new GameObject("Frame Rate Controller").AddComponent<FrameRateController>();
+#endif
             ApplyQuality();
             // Разрешение в редакторе не трогаем; в билде — только если игрок его уже менял.
             if (!Application.isEditor && PlayerPrefs.HasKey(Prefix + "Width")) ApplyDisplay();
@@ -61,6 +76,8 @@ namespace DeadSignal
             int levels = Mathf.Max(1, QualitySettings.names.Length);
             Quality = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "Quality", QualitySettings.GetQualityLevel()), 0, levels - 1);
             VSync = PlayerPrefs.GetInt(Prefix + "VSync", QualitySettings.vSyncCount > 0 ? 1 : 0) != 0;
+            int savedLimit = PlayerPrefs.GetInt(Prefix + "FrameRateLimit", DefaultFrameRateLimit);
+            FrameRateLimit = Array.IndexOf(FrameRateOptions, savedLimit) >= 0 ? savedLimit : DefaultFrameRateLimit;
         }
 
         public static void Save() => PlayerPrefs.Save();
@@ -126,13 +143,24 @@ namespace DeadSignal
         {
             VSync = value;
             PlayerPrefs.SetInt(Prefix + "VSync", value ? 1 : 0);
-            QualitySettings.vSyncCount = value ? 1 : 0;
+            ApplyFramePacing();
+            Changed?.Invoke();
+        }
+
+        internal static void SelectFrameRateOption(int index) => SetFrameRateLimit(FrameRateOptions[index]);
+
+        public static void SetFrameRateLimit(int fps)
+        {
+            if (Array.IndexOf(FrameRateOptions, fps) < 0) return;
+            FrameRateLimit = fps;
+            PlayerPrefs.SetInt(Prefix + "FrameRateLimit", fps);
+            ApplyFramePacing();
             Changed?.Invoke();
         }
 
         public static void ResetToDefaults()
         {
-            foreach (string key in new[] { "Volume", "Sensitivity", "InvertY", "Brightness", "Fullscreen", "Width", "Height", "Quality", "VSync" })
+            foreach (string key in new[] { "Volume", "Sensitivity", "InvertY", "Brightness", "Fullscreen", "Width", "Height", "Quality", "VSync", "FrameRateLimit" })
                 PlayerPrefs.DeleteKey(Prefix + key);
 
             SetMasterVolume(DefaultVolume);
@@ -141,6 +169,7 @@ namespace DeadSignal
             SetBrightness(0f);
             SetQuality(QualitySettings.names.Length - 1);
             SetVSync(true);
+            SetFrameRateLimit(DefaultFrameRateLimit);
             UnityEngine.Resolution currentDisplay = Screen.currentResolution;
             Fullscreen = true;
             PlayerPrefs.SetInt(Prefix + "Fullscreen", 1);
@@ -152,10 +181,20 @@ namespace DeadSignal
 
         private static void ApplyQuality()
         {
-            if (QualitySettings.names.Length == 0) return;
-            if (QualitySettings.GetQualityLevel() != Quality)
+            if (QualitySettings.names.Length > 0 && QualitySettings.GetQualityLevel() != Quality)
                 QualitySettings.SetQualityLevel(Quality, true);
-            // Уровень качества сбрасывает vSync на свой — возвращаем выбор игрока.
+            ApplyFramePacing();
+        }
+
+        private static void ApplyFramePacing()
+        {
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            if (frameRateController != null)
+            {
+                frameRateController.ApplySettings();
+                return;
+            }
+#endif
             QualitySettings.vSyncCount = VSync ? 1 : 0;
         }
 

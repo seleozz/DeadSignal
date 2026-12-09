@@ -34,7 +34,8 @@ namespace DeadSignal
         private float subtitleUntil;
         private bool cutscene;
         private AudioSource sfx;
-        private AudioClip staticClip, stepClip, doorClip, doorShutClip;
+        private AudioClip staticClip, stepClip, doorOpenClip, doorCloseClip;
+        private AudioClip[] roadsideSteps;
         private float lastEdgeLine = -20f, lastSpeedLine = -20f;
 
         private float Stop => car.Route.StopDistance;
@@ -58,9 +59,10 @@ namespace DeadSignal
             sfx = gameObject.AddComponent<AudioSource>();
             sfx.playOnAwake = false;
             staticClip = RadioStatic();
-            stepClip = Step();
-            doorClip = DoorCreak();
-            doorShutClip = DoorShut();
+            roadsideSteps = GameplayAudio.Load("Dirt");
+            if (roadsideSteps.Length == 0) stepClip = Step();
+            doorOpenClip = GameplayAudio.LoadClip("CarDoorOpen");
+            doorCloseClip = GameplayAudio.LoadClip("CarDoorClose");
 
             BuildUi();
             StartCoroutine(Script());
@@ -184,7 +186,7 @@ namespace DeadSignal
             yield return Choice("ghosthunter", "посигналь три раза", new[] { "Посигналить", "Не буду. Мало ли кто услышит." }, pick => honked = pick == 0);
             if (honked)
             {
-                for (int i = 0; i < 3; i++) { car.Honk(); yield return new WaitForSeconds(0.6f); }
+                for (int i = 0; i < 3; i++) { car.Honk(); yield return new WaitForSeconds(0.7f); }
                 yield return new WaitForSeconds(2.2f);
                 // Ответ из леса.
                 Vector3 ahead = car.Route.Point(car.Distance + 160f) + Vector3.up * 2f;
@@ -275,7 +277,7 @@ namespace DeadSignal
             Vector3 trail = trailStart != null ? trailStart.position : car.transform.TransformPoint(new Vector3(-8f, 0f, 6f));
             Quaternion r2 = Quaternion.LookRotation(Flat(trail - p2).normalized + Vector3.down * 0.08f);
 
-            sfx.PlayOneShot(doorClip, 0.5f);
+            if (doorOpenClip != null) sfx.PlayOneShot(doorOpenClip, 0.28f);
             StartCoroutine(SwingDoor(0f, 68f, 1f));
             yield return Move(eye, p0, r0, p1, r1, 1.3f, bob: false);
             yield return Move(eye, p1, r1, p2, car.transform.rotation * Quaternion.Euler(0f, -40f, 0f), 1.2f, bob: false);
@@ -308,8 +310,8 @@ namespace DeadSignal
         private IEnumerator CloseDoorLater(float delay)
         {
             yield return new WaitForSeconds(delay);
-            yield return SwingDoor(68f, 0f, 0.45f);
-            sfx.PlayOneShot(doorShutClip, 0.6f);
+            if (doorCloseClip != null) sfx.PlayOneShot(doorCloseClip, 0.25f);
+            yield return SwingDoor(68f, 0f, 0.7f);
         }
 
         private IEnumerator Move(Transform target, Vector3 fromPos, Quaternion fromRot, Vector3 toPos, Quaternion toRot, float seconds, bool bob)
@@ -326,7 +328,7 @@ namespace DeadSignal
                     {
                         nextStep += 0.53f;
                         sfx.pitch = UnityEngine.Random.Range(0.85f, 1.1f);
-                        sfx.PlayOneShot(stepClip, 0.45f);
+                        sfx.PlayOneShot(GameplayAudio.Pick(roadsideSteps) ?? stepClip, 0.45f);
                     }
                 }
                 target.SetPositionAndRotation(p, Quaternion.Slerp(fromRot, toRot, k));
@@ -340,7 +342,7 @@ namespace DeadSignal
 
         private void Say(string text, float seconds)
         {
-            subtitleLabel.text = $"<color=#C9A46A>Ты:</color>  {text}";
+            PlayerThoughtHud.SetSubtitleText(subtitleGroup, subtitleLabel, text);
             subtitleUntil = Time.time + seconds;
         }
 
@@ -446,12 +448,7 @@ namespace DeadSignal
             objectiveLabel.rectTransform.offsetMin = new Vector2(labelInset, 0f);
             objectiveLabel.rectTransform.offsetMax = new Vector2(-rightPadding, 0f);
 
-            RectTransform subtitle = UiKit.Rect(canvas.transform, "Subtitle", new Vector2(0f, 150f), new Vector2(1300f, 70f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
-            subtitleGroup = subtitle.gameObject.AddComponent<CanvasGroup>();
-            subtitleGroup.alpha = 0f;
-            UiKit.RoundedImage(subtitle, "Back", new Color(0f, 0f, 0f, 0.55f), stretch: true);
-            subtitleLabel = UiKit.Text(subtitle, "Text", "", 26f, UiKit.Ivory, TextAlignmentOptions.Center);
-            UiKit.Stretch(subtitleLabel.rectTransform, 12f);
+            subtitleGroup = PlayerThoughtHud.CreateSubtitle(canvas.transform, out subtitleLabel);
 
             RectTransform choice = UiKit.Rect(canvas.transform, "Choice", new Vector2(40f, 230f), new Vector2(620f, 200f), new Vector2(0f, 0f), new Vector2(0f, 0f));
             choiceGroup = choice.gameObject.AddComponent<CanvasGroup>();
@@ -541,35 +538,10 @@ namespace DeadSignal
             return Clip("Step", data);
         }
 
-        private static AudioClip DoorCreak()
-        {
-            var data = new float[(int)(Rate * 0.9f)];
-            for (int i = 0; i < data.Length; i++)
-            {
-                float t = i / (float)Rate;
-                float f = 320f + Mathf.Sin(t * 9f) * 60f + t * 80f;
-                float grit = Mathf.Pow(Mathf.Abs(Mathf.Sin(2f * Mathf.PI * 38f * t)), 8f);
-                data[i] = Mathf.Sin(2f * Mathf.PI * f * t) * grit * Mathf.Clamp01(t * 8f) * Mathf.Clamp01((0.9f - t) * 4f) * 0.4f;
-            }
-            return Clip("DoorCreak", data);
-        }
-
-        private static AudioClip DoorShut()
-        {
-            var data = new float[Rate / 2];
-            var random = new System.Random(10);
-            for (int i = 0; i < data.Length; i++)
-            {
-                float t = i / (float)Rate;
-                data[i] = (Mathf.Sin(2f * Mathf.PI * 70f * t) * 0.9f + ((float)random.NextDouble() * 2f - 1f) * 0.5f * Mathf.Exp(-t * 40f)) * Mathf.Exp(-t * 12f);
-            }
-            return Clip("DoorShut", data);
-        }
-
         private void OnDestroy()
         {
             if (car != null) car.EdgeHit -= OnEdgeHit;
-            foreach (AudioClip clip in new[] { staticClip, stepClip, doorClip, doorShutClip })
+            foreach (AudioClip clip in new[] { staticClip, stepClip })
                 if (clip != null) Destroy(clip);
         }
     }

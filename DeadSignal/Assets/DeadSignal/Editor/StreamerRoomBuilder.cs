@@ -251,6 +251,7 @@ namespace DeadSignal.Editor
             var playerScript = new SerializedObject(player.gameObject.AddComponent<FirstPersonController>());
             playerScript.FindProperty("inputActions").objectReferenceValue = input;
             playerScript.FindProperty("viewCamera").objectReferenceValue = camera;
+            playerScript.FindProperty("thoughtSubtitleBottomOffset").floatValue = 54f;
             playerScript.ApplyModifiedPropertiesWithoutUndo();
 
             (Text prompt, Image crosshair) = BuildHud();

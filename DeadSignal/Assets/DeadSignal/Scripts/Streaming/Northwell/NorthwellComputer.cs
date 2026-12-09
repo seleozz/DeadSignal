@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace DeadSignal.Streaming
 {
@@ -37,6 +38,9 @@ namespace DeadSignal.Streaming
         private float transition;
         private int entryFrame;
         private bool powered;
+        private bool hasCachedLockScreen, refreshPortrait;
+        private string cachedLockTime, cachedLockDate;
+        private Color cachedLockButtonTint;
         private AudioSource speaker;
         internal StreamSession Session => existingComputer.Session;
         internal NorthwellSkin Skin => skin;
@@ -125,13 +129,11 @@ namespace DeadSignal.Streaming
             }
 
             desktop?.Advance(dt);
-            if (powered) portrait?.Refresh(desktop);
-            if (displayCamera != null)
-                displayCamera.enabled = powered && !HasFocus;
         }
 
         private void LateUpdate()
         {
+            UpdateMonitorCameras();
             if (!IsInteracting || Time.frameCount == entryFrame) return;
             desktop.FocusUnderPointer();
             var keyboard = Keyboard.current;
@@ -143,6 +145,29 @@ namespace DeadSignal.Streaming
             else if (HasFocus && (keyboard?.anyKey.wasPressedThisFrame == true ||
                 Gamepad.current?.buttonSouth.wasPressedThisFrame == true))
                 desktop.Unlock();
+        }
+
+        private void UpdateMonitorCameras()
+        {
+            if (!OnDemandRendering.willCurrentFrameRender) return;
+            if (powered && portraitCamera != null)
+            {
+                portraitCamera.enabled = portrait.Refresh(desktop) || refreshPortrait || !portraitTexture.IsCreated();
+                refreshPortrait = false;
+            }
+            if (displayCamera == null) return;
+
+            bool showMonitor = powered && !HasFocus;
+            bool stableLock = showMonitor && desktop.IsStaticLockScreen;
+            string time = stableLock ? desktop.DisplayTime : null;
+            string date = stableLock ? desktop.DisplayDate : null;
+            Color buttonTint = stableLock ? desktop.LockButtonTint : default;
+            displayCamera.enabled = showMonitor && (!stableLock || !hasCachedLockScreen ||
+                cachedLockTime != time || cachedLockDate != date || !cachedLockButtonTint.Equals(buttonTint) || !displayTexture.IsCreated());
+            hasCachedLockScreen = stableLock;
+            cachedLockTime = time;
+            cachedLockDate = date;
+            cachedLockButtonTint = buttonTint;
         }
 
         private void EnsureDisplay()
@@ -205,6 +230,7 @@ namespace DeadSignal.Streaming
         {
             EnsureDisplay();
             powered = true;
+            hasCachedLockScreen = false;
             ClearDisplay(displayTexture);
             ClearDisplay(portraitTexture);
             desktop.Boot(bootSeconds);
@@ -319,6 +345,13 @@ namespace DeadSignal.Streaming
             StopScreenCapture();
             if (desktop != null) desktop.gameObject.SetActive(false);
             powered = false;
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) return;
+            hasCachedLockScreen = false;
+            refreshPortrait = true;
         }
 
         private void OnDestroy()

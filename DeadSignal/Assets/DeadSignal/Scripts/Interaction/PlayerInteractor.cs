@@ -15,7 +15,14 @@ namespace DeadSignal
 
         private FirstPersonController player;
 
-        private void Awake() => player = GetComponent<FirstPersonController>();
+        private AudioSource interactionAudio;
+
+        private void Awake()
+        {
+            player = GetComponent<FirstPersonController>();
+            interactionAudio = gameObject.AddComponent<AudioSource>();
+            interactionAudio.playOnAwake = false;
+        }
 
         private void LateUpdate()
         {
@@ -34,6 +41,11 @@ namespace DeadSignal
             string message = TargetPrompt(target);
             if (message.Length > 0 && player.InteractPressed)
             {
+                if (target is not DoorInteractable)
+                {
+                    var clip = GameplayAudio.Interaction();
+                    if (clip != null) interactionAudio.PlayOneShot(clip, 0.22f);
+                }
                 target.Interact();
                 message = player.HasGameplayFocus ? TargetPrompt(target) : string.Empty;
             }

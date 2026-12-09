@@ -257,12 +257,13 @@ namespace DeadSignal.Streaming
 
         private void RenderDirect()
         {
-            if (directHistory == null) return;
+            if (directHistory == null || !directHistory.isActiveAndEnabled) return;
             RenderDirectContacts();
             directTitle.text = contactLabels[directIndex];
             RenderDirectPresence();
             bool switched = displayedContact != directIndex;
             float width = directHistory.viewport.rect.width;
+            if (width <= 0f) return;
             bool rebuilt = switched || Mathf.Abs(width - directWidth) > .5f || directDate != Clock.Date;
             var history = messages[directIndex];
             bool appended = displayedMessages != history.Count;
@@ -290,7 +291,7 @@ namespace DeadSignal.Streaming
                     AddDirectDate(message.Sent.Date);
                 else
                     directHistoryHeight += previous.Own == message.Own ? 4 : 12;
-                AddDirectMessage(message, !rebuilt && directHistory.isActiveAndEnabled);
+                AddDirectMessage(message, !rebuilt);
             }
             displayedMessages = history.Count;
             directHistory.content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
@@ -352,8 +353,11 @@ namespace DeadSignal.Streaming
 
         private void AddDirectMessage(DirectMessage message, bool animate)
         {
+            const float horizontalPadding = 13f, topPadding = 9f, timestampSpace = 25f, linePadding = 4f;
+            const float fontSize = 21f;
+            float maxWidth = Mathf.Max(138, directWidth * .78f);
             var bubble = Box(directHistory.content, message.Own ? "OutgoingMessage" : "IncomingMessage",
-                DirectInset, directHistoryHeight, 0, 0);
+                DirectInset, directHistoryHeight, maxWidth, fontSize + topPadding + timestampSpace + linePadding);
             if (message.Own)
             {
                 bubble.anchorMin = bubble.anchorMax = bubble.pivot = Vector2.one;
@@ -361,13 +365,17 @@ namespace DeadSignal.Streaming
             }
             Color color = message.Own ? DirectColor.Outgoing : DirectColor.Incoming;
             RoundDirect(Paint(bubble, color), color);
-            var text = DirectLabel(Fill(bubble, "MessageText", 13, 9, 13, 25), message.Body, 21, wrap: true);
+            var text = DirectLabel(Fill(bubble, "MessageText",
+                horizontalPadding, topPadding, horizontalPadding, timestampSpace), message.Body, fontSize, wrap: true);
             text.alignment = TextAlignmentOptions.TopLeft;
-            float maxWidth = Mathf.Max(138, directWidth * .78f);
-            float width = Mathf.Clamp(Mathf.Ceil(text.GetPreferredValues(message.Body).x) + 28,
+            text.overflowMode = TextOverflowModes.Overflow;
+            float naturalWidth = text.GetPreferredValues(float.PositiveInfinity, float.PositiveInfinity).x;
+            float width = Mathf.Clamp(Mathf.Ceil(naturalWidth) + horizontalPadding * 2f + 2f,
                 message.Own ? 100 : 76, maxWidth);
-            float textHeight = Mathf.Ceil(text.GetPreferredValues(message.Body, width - 26, 0).y);
-            bubble.sizeDelta = new Vector2(width, textHeight + 35);
+            bubble.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            float textHeight = text.GetPreferredValues(text.rectTransform.rect.width, float.PositiveInfinity).y;
+            float height = Mathf.Ceil(Mathf.Max(fontSize, textHeight)) + topPadding + timestampSpace + linePadding;
+            bubble.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
 
             var time = DirectLabel(DirectBottom(bubble, "Timestamp", 10, message.Own ? 35 : 11, 5, 18),
                 message.Sent.ToString("HH:mm"), 15, message.Own ? DirectColor.Receipt : DirectColor.Muted);
@@ -379,7 +387,7 @@ namespace DeadSignal.Streaming
                 AddIcon(icon, NorthwellIcon.Glyph.Check, DirectColor.Receipt);
                 directReceipts.Add((message, icon.GetComponent<NorthwellIcon>()));
             }
-            directHistoryHeight += bubble.sizeDelta.y;
+            directHistoryHeight += height;
             if (animate) FadeDirect(bubble.gameObject.AddComponent<CanvasGroup>(), 0);
         }
 
@@ -462,7 +470,8 @@ namespace DeadSignal.Streaming
             }
 
             if (directHistory == null || !directHistory.isActiveAndEnabled) return;
-            if (Mathf.Abs(directHistory.viewport.rect.width - directWidth) > .5f || Clock.Date != directDate)
+            if (displayedContact != directIndex || displayedMessages != messages[directIndex].Count ||
+                Mathf.Abs(directHistory.viewport.rect.width - directWidth) > .5f || Clock.Date != directDate)
                 RenderDirect();
             else if (UpdateDirectTyping())
                 FollowDirectHistory();

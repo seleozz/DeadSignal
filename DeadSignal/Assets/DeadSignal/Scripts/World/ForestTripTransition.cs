@@ -101,7 +101,7 @@ namespace DeadSignal
             }
             load.allowSceneActivation = false;
 
-            StartCoroutine(Fade(rumble, 0f, 0.55f, 2f));
+            StartCoroutine(Fade(rumble, 0f, 0.28f, 2f));
             StartCoroutine(StreetLights());
             textGroup.alpha = 0f;
             foreach (string line in Lines)

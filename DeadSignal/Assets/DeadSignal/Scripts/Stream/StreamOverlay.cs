@@ -284,8 +284,9 @@ namespace DeadSignal
                 donation => $"{donation.Donor} — {DonationAlertOverlay.FormatAmount(donation.Amount)}",
                 story =>
                 {
-                    if (chime != null)
-                        audioSource.PlayOneShot(chime, story ? .46f : .28f);
+                    var clip = GameplayAudio.Donation(story, chime);
+                    if (clip != null)
+                        audioSource.PlayOneShot(clip, story ? .46f : .28f);
                 });
         }
     }

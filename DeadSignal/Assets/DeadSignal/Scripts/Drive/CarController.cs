@@ -66,8 +66,8 @@ namespace DeadSignal
             engineClip = EngineLoop();
             roadClip = RoadLoop();
             thumpClip = Thump();
-            hornClip = Horn();
-            engine = Loop(engineClip, 0.22f);
+            hornClip = GameplayAudio.LoadClip("CarHorn");
+            engine = Loop(engineClip, 0.11f);
             road = Loop(roadClip, 0f);
             oneShots = gameObject.AddComponent<AudioSource>();
             oneShots.playOnAwake = false;
@@ -163,7 +163,7 @@ namespace DeadSignal
                     lastThump = Time.time;
                     speed *= 0.55f;
                     shake = 1f;
-                    oneShots.PlayOneShot(thumpClip, 0.7f);
+                    oneShots.PlayOneShot(thumpClip, 0.35f);
                     EdgeHit?.Invoke();
                 }
             }
@@ -199,7 +199,7 @@ namespace DeadSignal
 
             float speed01 = Mathf.Clamp01(speed / maxSpeed);
             engine.pitch = Mathf.Lerp(0.7f, 1.6f, speed01) + (InputLocked ? 0f : 0.05f);
-            road.volume = Mathf.Lerp(0f, shoulder ? 0.32f : 0.2f, speed01);
+            road.volume = Mathf.Lerp(0f, shoulder ? 0.16f : 0.1f, speed01);
             road.pitch = shoulder ? 0.8f : 1f;
 
             shake = Mathf.MoveTowards(shake, 0f, dt * 2f);
@@ -223,7 +223,10 @@ namespace DeadSignal
             eye.localRotation = Quaternion.Euler(lookPitch, lookYaw, 0f);
         }
 
-        public void Honk() => oneShots.PlayOneShot(hornClip, 0.5f);
+        public void Honk()
+        {
+            if (hornClip != null) oneShots.PlayOneShot(hornClip, 0.25f);
+        }
 
         /// <summary>Заглушить двигатель (плавно).</summary>
         public void EngineOff()
@@ -308,22 +311,9 @@ namespace DeadSignal
             return Make("Thump", data);
         }
 
-        private static AudioClip Horn()
-        {
-            var data = new float[(int)(Rate * 0.45f)];
-            for (int i = 0; i < data.Length; i++)
-            {
-                float t = i / (float)Rate;
-                float env = Mathf.Clamp01(t / 0.02f) * Mathf.Clamp01((0.45f - t) / 0.05f);
-                float square = Mathf.Sign(Mathf.Sin(2f * Mathf.PI * 410f * t)) * 0.3f + Mathf.Sign(Mathf.Sin(2f * Mathf.PI * 495f * t)) * 0.3f;
-                data[i] = square * env * 0.4f;
-            }
-            return Make("Horn", data);
-        }
-
         private void OnDestroy()
         {
-            foreach (AudioClip clip in new[] { engineClip, roadClip, thumpClip, hornClip })
+            foreach (AudioClip clip in new[] { engineClip, roadClip, thumpClip })
                 if (clip != null) Destroy(clip);
         }
     }

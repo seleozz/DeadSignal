@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using DeadSignal.Streaming;
+using DeadSignal.Streaming.Editor;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -24,6 +25,9 @@ namespace DeadSignal.Editor
                 throw new System.InvalidOperationException("Open StreamerRoom in Edit Mode before installing Northwell OS.");
             var station = Object.FindObjectsByType<ComputerStation>(FindObjectsInactive.Include)
                 .Single(item => item.gameObject.scene == scene && item.name == "Monitor Center");
+            var rightMonitor = station.transform.parent.Find("Monitor Right");
+            if (rightMonitor == null)
+                throw new System.InvalidOperationException("StreamerRoom is missing the right monitor.");
             var stationData = new SerializedObject(station);
             var player = (FirstPersonController)stationData.FindProperty("player").objectReferenceValue;
             var oldComputer = (StreamingComputer)stationData.FindProperty("computer").objectReferenceValue;
@@ -90,6 +94,7 @@ namespace DeadSignal.Editor
             data.ApplyModifiedProperties();
             Assign(stationData, "northwell", host);
             stationData.ApplyModifiedProperties();
+            StreamerComputerInstaller.ConfigureStation(rightMonitor, player, oldComputer, host);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene))
                 throw new System.IO.IOException("Could not save StreamerRoom.");

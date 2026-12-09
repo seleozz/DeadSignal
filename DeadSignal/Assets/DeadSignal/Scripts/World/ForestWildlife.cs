@@ -17,6 +17,7 @@ namespace DeadSignal
         [SerializeField, Range(0f, 1f)] private float birdVolume = 0.12f;
 
         private const int Rate = 44100;
+        private float OwlVolume => birdVolume * 0.5f;
 
         private sealed class Owl
         {
@@ -120,7 +121,7 @@ namespace DeadSignal
             {
                 nextDistantHoot = Time.time + Rand(14f, 32f);
                 Vector3 dir = Quaternion.Euler(0f, Rand(0f, 360f), 0f) * Vector3.forward;
-                PlayAt(hoots[random.Next(hoots.Length)], position + dir * Rand(40f, 60f) + Vector3.up * 8f, birdVolume * 0.7f, 8f, 90f, Rand(0.9f, 1.08f));
+                PlayAt(hoots[random.Next(hoots.Length)], position + dir * Rand(40f, 60f) + Vector3.up * 8f, OwlVolume * 0.7f, 8f, 90f, Rand(0.9f, 1.08f));
             }
             if (Time.time >= nextSnap)
             {
@@ -278,7 +279,7 @@ namespace DeadSignal
             owl.WingR = Wing(owl.Body, 1);
 
             owl.Voice = owl.Head.gameObject.AddComponent<AudioSource>();
-            Setup3D(owl.Voice, birdVolume, 3f, 45f);
+            Setup3D(owl.Voice, OwlVolume, 3f, 45f);
             return owl;
         }
 

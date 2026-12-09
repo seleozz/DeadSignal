@@ -5,7 +5,7 @@ namespace DeadSignal
 {
     /// <summary>
     /// Шаги игрока с разным звуком по поверхности: лесная подстилка/трава, грунт тропы,
-    /// дерево (пол, крыльцо), камень, ткань (ковёр, кровать). Звуки синтезируются в коде,
+    /// дерево (пол, крыльцо), камень, ткань (ковёр, кровать). Для поверхностей без записей звук синтезируется,
     /// поверхность определяется лучом вниз: у террейна — по преобладающему слою,
     /// у остальных объектов — по имени объекта/материала.
     /// Вешается на игрока автоматически из <see cref="FirstPersonController"/>.
@@ -143,7 +143,7 @@ namespace DeadSignal
 
         private Surface ClassifyObject(Collider collider)
         {
-            var names = new System.Text.StringBuilder();
+            var names = new System.Text.StringBuilder(" ");
             for (Transform t = collider.transform; t != null && names.Length < 300; t = t.parent)
             {
                 names.Append(t.name).Append(' ');
@@ -152,7 +152,8 @@ namespace DeadSignal
             }
             string all = names.ToString().ToLowerInvariant();
 
-            if (Matches(all, "rug", "carpet", "ковер", "ковёр", "bed", "quilt", "mattress", "cloth", "pillow", "sofa")) return Surface.Fabric;
+            // Ищем bed как отдельное слово: название комнаты Bedroom есть и в пути до пола.
+            if (Matches(all, "rug", "carpet", "ковер", "ковёр", " bed ", "quilt", "mattress", "cloth", "pillow", "sofa")) return Surface.Fabric;
             if (Matches(all, "stone", "rock", "boulder", "concrete", "tile", "pier", "asphalt", "brick", "marble", "metal", "iron"))
                 return Surface.Stone;
             if (Matches(all, "wood", "plank", "floor", "porch", "deck", "step", "stair", "parquet", "laminate", "log", "stump", "cabin", "table"))
@@ -178,6 +179,13 @@ namespace DeadSignal
             clips = new Dictionary<Surface, AudioClip[]>();
             foreach (Surface surface in System.Enum.GetValues(typeof(Surface)))
             {
+                var recordings = GameplayAudio.Load(surface.ToString());
+                if (recordings.Length > 0)
+                {
+                    clips[surface] = recordings;
+                    continue;
+                }
+
                 var set = new AudioClip[Variants];
                 for (int v = 0; v < Variants; v++)
                 {

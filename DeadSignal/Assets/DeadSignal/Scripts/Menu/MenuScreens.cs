@@ -68,13 +68,16 @@ namespace DeadSignal
                 i => GameSettings.SetResolution(resolutions[Mathf.Clamp(i, 0, resolutions.Count - 1)]))).Description = "Разрешение экрана.";
             list.Add(new MenuSelector(rows, "КАЧЕСТВО ГРАФИКИ", () => GameSettings.QualityLabels,
                 () => GameSettings.Quality, GameSettings.SetQuality)).Description = "Тени, сглаживание и дальность прорисовки.";
+            list.Add(new MenuSelector(rows, "ЛИМИТ FPS", () => GameSettings.FrameRateLabels,
+                () => GameSettings.FrameRateOption, GameSettings.SelectFrameRateOption)).Description =
+                "При VSync частота кадров подстраивается под экран и может быть ниже лимита.";
             list.Add(new MenuSelector(rows, "ВЕРТИКАЛЬНАЯ СИНХРОНИЗАЦИЯ", () => OffOn,
                 () => GameSettings.VSync ? 1 : 0, i => GameSettings.SetVSync(i == 1))).Description = "Убирает разрывы кадра. Выключи, если игра кажется «ватной».";
             list.Add(new MenuButton(rows, "СБРОСИТЬ ПО УМОЛЧАНИЮ",
                 () => stack.Confirm("СБРОСИТЬ НАСТРОЙКИ?", "Звук, мышь, яркость и экран вернутся к исходным значениям.",
                     "СБРОСИТЬ", "ОТМЕНА", GameSettings.ResetToDefaults), 54f, 26f)).Description = "Вернуть всё как было.";
             list.Add(new MenuButton(rows, "НАЗАД", stack.Back, 54f, 26f)).Description = "Изменения сохраняются сразу.";
-            list.Layout(56f);
+            list.Layout(54f);
             return page;
         }
 

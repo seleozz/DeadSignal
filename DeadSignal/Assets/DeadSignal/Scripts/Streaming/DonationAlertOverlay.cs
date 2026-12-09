@@ -89,6 +89,7 @@ namespace DeadSignal.Streaming
 
             var style = Styles[tier];
             float appear = Mathf.SmoothStep(0, 1, elapsed / .2f);
+            if (root.GetSiblingIndex() != root.parent.childCount - 1) root.SetAsLastSibling();
             group.alpha = Mathf.Min(appear, Mathf.Clamp01((style.Duration - elapsed) / .32f));
             root.anchoredPosition = Vector2.down * (TopMargin + 14 * (1 - appear));
             art.rectTransform.localScale = Vector3.one * (style.ArtScale * Mathf.Lerp(.85f, 1, appear));
@@ -118,7 +119,6 @@ namespace DeadSignal.Streaming
             title.text = formatTitle(donation);
             message.text = donation.Message;
             group.alpha = 0;
-            root.SetAsLastSibling();
             root.gameObject.SetActive(true);
             playSound(story);
         }

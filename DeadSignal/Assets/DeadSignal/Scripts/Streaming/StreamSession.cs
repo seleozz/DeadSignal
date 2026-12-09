@@ -76,7 +76,7 @@ namespace DeadSignal.Streaming
             new("linza", "Свет в комнате прям киношный."),
             new("CyberCot", "Погнали, начинай уже!"),
             new("Rina_Moon", "Привет всем полуночникам."),
-            new("stalker_77", "Главное фонарик запасной не забудь."),
+            new("stalker_77", "Чат, вы за какую локацию?"),
             new("fantomka", "Смотрю на фоне, пока делаю курсач."),
             new("Gleb_Z", "Шахта или завод — вот в чём вопрос."),
             new("alisa_wonder", "Интересно, кто сегодня затащит аук.")
@@ -116,11 +116,11 @@ namespace DeadSignal.Streaming
 
         private static readonly Donation[] ExtraOrdinaryDonations =
         {
-            new("Lera", 600, "Держись там, в эфире круто."),
+            new("Lera", 600, "За уютный ночной эфир."),
             new("Max228", 1_200, "За ночной вайб!"),
-            new("Nocturne", 450, "Не пропадай потом."),
-            new("phantom_echo", 700, "Фонарик бери ярче."),
-            new("Rina_Moon", 900, "Удачи на выезде!")
+            new("Nocturne", 450, "Давно ждал такой эфир."),
+            new("phantom_echo", 700, "Круто, что чат сегодня решает."),
+            new("Rina_Moon", 900, "В записи досмотрю, если усну.")
         };
 
         private static readonly float[] ExtraOrdinaryDonationTimes = { 44f, 62f, 82f, 105f, 130f };
@@ -302,7 +302,7 @@ namespace DeadSignal.Streaming
             bool donationChanged = false;
             if (ordinaryDonations == 0 && liveElapsed >= 5f)
             {
-                AcceptDonation(new Donation("Vika", 350, "На кофе в дорогу."), false);
+                AcceptDonation(new Donation("Vika", 350, "Звук норм, с началом эфира!"), false);
                 ordinaryDonations++;
                 donationChanged = true;
             }
@@ -314,7 +314,7 @@ namespace DeadSignal.Streaming
             }
             if (ordinaryDonations == 2 && liveElapsed >= 28f)
             {
-                AcceptDonation(new Donation("Sova_MSK", 500, "На батарейки для фонаря!"), false);
+                AcceptDonation(new Donation("Sova_MSK", 500, "Объясни, как сегодня выбираем место?"), false);
                 ordinaryDonations++;
                 donationChanged = true;
             }

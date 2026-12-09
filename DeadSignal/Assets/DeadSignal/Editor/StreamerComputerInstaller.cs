@@ -15,7 +15,7 @@ namespace DeadSignal.Streaming.Editor
         private const string PrefabFolder = "Assets/DeadSignal/Prefabs/Streaming";
         private const string PrefabPath = PrefabFolder + "/StreamerDashboard.prefab";
         private const string AudioFolder = "Assets/DeadSignal/Audio/Streaming/";
-        private const string MonitorPath = "Furniture/Streaming Desk/Computer/Monitor Center";
+        private const string ComputerPath = "Streaming Desk/Computer";
 
         [MenuItem("DeadSignal/Install Streamer Computer")]
         public static void Install()
@@ -37,13 +37,18 @@ namespace DeadSignal.Streaming.Editor
         {
             GameObject[] roots = scene.GetRootGameObjects();
             Transform furniture = Array.Find(roots, item => item.name == "Furniture")?.transform;
-            Transform monitor = furniture?.Find(MonitorPath.Substring("Furniture/".Length));
+            Transform computerRoot = furniture?.Find(ComputerPath);
+            Transform monitor = computerRoot?.Find("Monitor Center");
+            Transform rightMonitor = computerRoot?.Find("Monitor Right");
             var player = Array.Find(roots, item => item.name == "Player")?.GetComponent<FirstPersonController>();
-            if (monitor == null || player == null)
-                throw new InvalidOperationException("StreamerRoom is missing the stage-one player or center monitor.");
+            if (monitor == null || rightMonitor == null || player == null)
+                throw new InvalidOperationException("StreamerRoom is missing the stage-one player or the computer monitors.");
 
             var station = monitor.GetComponent<ComputerStation>();
-            if (station != null && new SerializedObject(station).FindProperty("computer").objectReferenceValue != null)
+            var rightStation = rightMonitor.GetComponent<ComputerStation>();
+            if (station != null && rightStation != null &&
+                new SerializedObject(station).FindProperty("computer").objectReferenceValue != null &&
+                new SerializedObject(rightStation).FindProperty("computer").objectReferenceValue != null)
             {
                 Selection.activeGameObject = station.gameObject;
                 return;
@@ -68,11 +73,10 @@ namespace DeadSignal.Streaming.Editor
                     Undo.RegisterCreatedObjectUndo(events, "Add dashboard EventSystem");
                 }
 
-                if (station == null) station = Undo.AddComponent<ComputerStation>(monitor.gameObject);
-                var wiring = new SerializedObject(station);
-                StreamerDashboardPrefabBuilder.Set(wiring, "player", player);
-                StreamerDashboardPrefabBuilder.Set(wiring, "computer", dashboard.GetComponent<StreamingComputer>());
-                wiring.ApplyModifiedProperties();
+                var computer = dashboard.GetComponent<StreamingComputer>();
+                var northwell = monitor.GetComponent<NorthwellComputer>();
+                station = ConfigureStation(monitor, player, computer, northwell);
+                ConfigureStation(rightMonitor, player, computer, northwell);
 
                 EditorSceneManager.MarkSceneDirty(scene);
                 if (!EditorSceneManager.SaveScene(scene))
@@ -85,6 +89,19 @@ namespace DeadSignal.Streaming.Editor
                 Undo.RevertAllDownToGroup(undo);
                 throw;
             }
+        }
+
+        internal static ComputerStation ConfigureStation(Transform monitor, FirstPersonController player,
+            StreamingComputer computer, NorthwellComputer northwell)
+        {
+            var station = monitor.GetComponent<ComputerStation>();
+            if (station == null) station = Undo.AddComponent<ComputerStation>(monitor.gameObject);
+            var wiring = new SerializedObject(station);
+            StreamerDashboardPrefabBuilder.Set(wiring, "player", player);
+            StreamerDashboardPrefabBuilder.Set(wiring, "computer", computer);
+            StreamerDashboardPrefabBuilder.Set(wiring, "northwell", northwell);
+            wiring.ApplyModifiedProperties();
+            return station;
         }
 
         private static EventSystem FindEventSystem(GameObject[] roots)

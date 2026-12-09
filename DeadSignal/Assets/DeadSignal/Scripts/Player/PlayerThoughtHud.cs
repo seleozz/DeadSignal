@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace DeadSignal
 {
@@ -19,9 +18,13 @@ namespace DeadSignal
             }
         }
 
+        internal const float DefaultBottomOffset = 150f;
+        private const float SubtitleHeight = 70f;
+        private const float SubtitlePadding = 12f;
+
+        private readonly Canvas canvas;
         private readonly CanvasGroup group;
-        private readonly TMP_Text label;
-        private readonly TMP_FontAsset ownedFont;
+        private readonly TextMeshProUGUI label;
         private readonly float fadeIn;
         private readonly float defaultHold;
         private readonly float fadeOut;
@@ -31,78 +34,39 @@ namespace DeadSignal
         private float currentHold;
         private float timer;
 
-        internal PlayerThoughtHud(string name, int sortingOrder, TMP_FontAsset sharedFont,
+        internal PlayerThoughtHud(string name, int sortingOrder, float bottomOffset,
             float fadeInDuration = 0.35f, float defaultHoldDuration = 3.2f, float fadeOutDuration = 0.5f)
         {
             fadeIn = Mathf.Max(0.05f, fadeInDuration);
             defaultHold = Mathf.Max(0.3f, defaultHoldDuration);
             fadeOut = Mathf.Max(0.05f, fadeOutDuration);
 
-            var root = new GameObject(name, typeof(RectTransform), typeof(Canvas),
-                typeof(CanvasScaler), typeof(CanvasGroup));
-            var canvas = root.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = sortingOrder;
+            canvas = UiKit.Canvas(name, sortingOrder);
+            group = CreateSubtitle(canvas.transform, out label, bottomOffset);
+        }
 
-            var scaler = root.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            group = root.GetComponent<CanvasGroup>();
+        internal static CanvasGroup CreateSubtitle(Transform parent, out TextMeshProUGUI label,
+            float bottomOffset = DefaultBottomOffset)
+        {
+            Vector2 bottomCenter = new Vector2(0.5f, 0f);
+            var subtitle = UiKit.Rect(parent, "Subtitle", new Vector2(0f, bottomOffset),
+                new Vector2(1300f, SubtitleHeight), bottomCenter, bottomCenter);
+            var group = subtitle.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
-            group.interactable = false;
-            group.blocksRaycasts = false;
+            UiKit.RoundedImage(subtitle, "Back", new Color(0f, 0f, 0f, 0.55f), stretch: true);
+            label = UiKit.Text(subtitle, "Text", "", 26f, UiKit.Ivory, TextAlignmentOptions.Center);
+            UiKit.Stretch(label.rectTransform, SubtitlePadding);
+            return group;
+        }
 
-            var box = new GameObject("ThoughtBox", typeof(RectTransform), typeof(Image));
-            box.transform.SetParent(root.transform, false);
-            var boxRect = (RectTransform)box.transform;
-            boxRect.anchorMin = new Vector2(0.5f, 0f);
-            boxRect.anchorMax = new Vector2(0.5f, 0f);
-            boxRect.pivot = new Vector2(0.5f, 0f);
-            boxRect.anchoredPosition = new Vector2(0f, 54f);
-            boxRect.sizeDelta = new Vector2(1040f, 68f);
-
-            var bg = box.GetComponent<Image>();
-            bg.color = new Color32(10, 14, 18, 195);
-            bg.raycastTarget = false;
-
-            var labelGo = new GameObject("ThoughtLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
-            labelGo.transform.SetParent(box.transform, false);
-            var textRect = (RectTransform)labelGo.transform;
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(24f, 6f);
-            textRect.offsetMax = new Vector2(-24f, -6f);
-
-            label = labelGo.GetComponent<TextMeshProUGUI>();
-            TMP_FontAsset resolvedFont = sharedFont;
-            if (resolvedFont == null)
-            {
-                var tmpAsset = Resources.Load<TMP_FontAsset>("WakeFont");
-                if (tmpAsset != null)
-                {
-                    resolvedFont = tmpAsset;
-                }
-                else
-                {
-                    var font = Resources.Load<Font>("WakeFont");
-                    if (font != null)
-                    {
-                        ownedFont = TMP_FontAsset.CreateFontAsset(font);
-                        resolvedFont = ownedFont;
-                    }
-                }
-            }
-
-            if (resolvedFont != null)
-                label.font = resolvedFont;
-
-            label.fontSize = 27f;
-            label.fontStyle = FontStyles.Italic;
-            label.alignment = TextAlignmentOptions.Center;
-            label.color = new Color32(235, 233, 222, 255);
-            label.raycastTarget = false;
+        internal static void SetSubtitleText(CanvasGroup group, TextMeshProUGUI label, string text)
+        {
+            label.text = $"<color=#C9A46A>Ты:</color>  {text}";
+            var subtitle = (RectTransform)group.transform;
+            float textWidth = subtitle.sizeDelta.x - SubtitlePadding * 2f;
+            float textHeight = label.GetPreferredValues(label.text, textWidth, float.PositiveInfinity).y;
+            float height = Mathf.Max(SubtitleHeight, Mathf.Ceil(textHeight) + SubtitlePadding * 2f);
+            subtitle.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
         }
 
         internal void Show(string text, float? durationOverride = null)
@@ -189,10 +153,8 @@ namespace DeadSignal
         internal void Dispose()
         {
             queue.Clear();
-            if (group != null)
-                Object.Destroy(group.gameObject);
-            if (ownedFont != null)
-                Object.Destroy(ownedFont);
+            if (canvas != null)
+                Object.Destroy(canvas.gameObject);
         }
 
         private void StartLine(string text, float hold)
@@ -200,7 +162,7 @@ namespace DeadSignal
             active = true;
             currentHold = hold;
             timer = 0f;
-            label.text = text;
+            SetSubtitleText(group, label, text);
             group.alpha = 0f;
         }
     }

@@ -74,7 +74,7 @@ namespace DeadSignal.Streaming
             QuestOverlay = Fill(root, "QuestOverlay");
             donationAlerts = new DonationAlertOverlay(desktop, Skin.font,
                 donation => $"{StreamDisplayName(donation.Donor)} — {DonationAlertOverlay.FormatAmount(donation.Amount)}",
-                story => computer.Sound(Skin.donation, story ? .46f : .28f));
+                story => computer.Sound(GameplayAudio.Donation(story, Skin.donation), story ? .46f : .28f));
             RepaintWallpaper();
             SetPresentation(renderCamera, false);
             SetScreen(Screen.Off);
@@ -157,6 +157,8 @@ namespace DeadSignal.Streaming
         }
 
         internal bool IsBooting => screen == Screen.Boot;
+        internal bool IsStaticLockScreen => screen == Screen.Lock && glitchTime <= 0f && distortion.alpha == 0f;
+        internal Color LockButtonTint => unlock.targetGraphic.canvasRenderer.GetColor();
         internal float BootFraction => Mathf.Clamp01(bootElapsed / bootDuration);
         internal string DisplayTime => lockTime.text;
         internal string DisplayDate => lockDate.text;
@@ -224,10 +226,10 @@ namespace DeadSignal.Streaming
             }
 
             foreach (var window in windows.Values) window.Advance(dt);
-            if (screen == Screen.Desktop) donationAlerts.Advance(dt);
             AdvanceToasts(dt);
             AdvanceApps(dt);
             HandleChoiceKeys();
+            if (screen == Screen.Desktop) donationAlerts.Advance(dt);
             if (inputLoss > 0)
             {
                 inputLoss -= dt;

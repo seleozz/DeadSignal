@@ -73,8 +73,8 @@ namespace DeadSignal
             QuestLog.Completed -= OnCompleted;
             QuestLog.Cleared -= OnCleared;
             OnCleared();
-            panelGroup.alpha = 0f;
-            banner.alpha = 0f;
+            if (panelGroup != null) panelGroup.alpha = 0f;
+            if (banner != null) banner.alpha = 0f;
         }
 
         private void OnDestroy()

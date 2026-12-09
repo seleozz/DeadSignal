@@ -83,10 +83,19 @@ namespace DeadSignal
         public void SetActive(bool active)
         {
             previewCamera.enabled = active && previewModel != null;
+            if (!active) iconCamera.enabled = false;
             enabled = active;
         }
 
         private void LateUpdate()
+        {
+            if (OnDemandRendering.willCurrentFrameRender) UpdateIconCamera();
+            if (previewModel == null) return;
+            spin += Time.unscaledDeltaTime * 22f;
+            previewPivot.localRotation = Quaternion.Euler(previewBase.x + dragRotation.y, previewBase.y + spin + dragRotation.x, previewBase.z);
+        }
+
+        private void UpdateIconCamera()
         {
             // Иконки: одна модель за кадр.
             if (iconModel != null)
@@ -104,10 +113,6 @@ namespace DeadSignal
                 iconCamera.targetTexture = target;
                 iconCamera.enabled = true;
             }
-
-            if (previewModel == null) return;
-            spin += Time.unscaledDeltaTime * 22f;
-            previewPivot.localRotation = Quaternion.Euler(previewBase.x + dragRotation.y, previewBase.y + spin + dragRotation.x, previewBase.z);
         }
 
         private GameObject SpawnModel(GameObject template, Transform pivot)

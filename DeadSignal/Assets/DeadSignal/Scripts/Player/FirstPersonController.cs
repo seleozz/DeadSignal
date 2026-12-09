@@ -14,6 +14,7 @@ namespace DeadSignal
         [SerializeField, Min(1f)] private float stickLookSpeed = 140f;
         [SerializeField] private string wakeThoughtText = "Проснулся... пора бы и стрим подрубить.";
         [SerializeField, Min(0.5f)] private float wakeThoughtDuration = 4.5f;
+        [SerializeField, Min(0f)] private float thoughtSubtitleBottomOffset = PlayerThoughtHud.DefaultBottomOffset;
         [Tooltip("Чёрный экран «ПРОСНУТЬСЯ [E]» при старте. В лесу выключен.")]
         [SerializeField] private bool showWakeScreen = true;
 
@@ -151,8 +152,7 @@ namespace DeadSignal
         private void EnsureThoughtHud()
         {
             if (thoughtHud != null) return;
-            ResolveWakeFont();
-            thoughtHud = new PlayerThoughtHud("PlayerThoughtHud", short.MaxValue - 10, wakeFont);
+            thoughtHud = new PlayerThoughtHud("PlayerThoughtHud", short.MaxValue - 10, thoughtSubtitleBottomOffset);
         }
 
         private void CreateWakeScreen()

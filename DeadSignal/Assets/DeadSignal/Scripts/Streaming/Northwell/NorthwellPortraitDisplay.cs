@@ -62,9 +62,10 @@ namespace DeadSignal.Streaming
             layout.Label(Box(details, "Loading", 30, 543, 480, 44), "Загрузка системы…", 24, TextAlignmentOptions.Center, skin.muted);
         }
 
-        internal void Refresh(NorthwellDesktop desktop)
+        internal bool Refresh(NorthwellDesktop desktop)
         {
             bool booting = desktop.IsBooting;
+            bool screenChanged = startup.gameObject.activeSelf != booting;
             startup.gameObject.SetActive(booting);
             clockFace.gameObject.SetActive(!booting);
             if (booting)
@@ -73,11 +74,16 @@ namespace DeadSignal.Streaming
                 startupBackground.color = Color.Lerp(Color.black, skin.deep, Mathf.SmoothStep(0, 1, t / .22f));
                 startupDetails.alpha = Mathf.SmoothStep(0, 1, t / .26f);
                 progress.localScale = new Vector3(Mathf.SmoothStep(0, 1, (t - .16f) / .84f), 1, 1);
-                return;
+                return true;
             }
 
-            if (time.text != desktop.DisplayTime) time.text = desktop.DisplayTime;
-            if (date.text != desktop.DisplayDate) date.text = desktop.DisplayDate;
+            string displayTime = desktop.DisplayTime;
+            string displayDate = desktop.DisplayDate;
+            bool timeChanged = time.text != displayTime;
+            bool dateChanged = date.text != displayDate;
+            if (timeChanged) time.text = displayTime;
+            if (dateChanged) date.text = displayDate;
+            return screenChanged || timeChanged || dateChanged;
         }
     }
 }

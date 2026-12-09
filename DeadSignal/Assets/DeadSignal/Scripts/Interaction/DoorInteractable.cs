@@ -4,7 +4,7 @@ namespace DeadSignal
 {
     /// <summary>
     /// Дверь на петлях: E — открыть/закрыть. Компонент вешается на объект-петлю (pivot),
-    /// дверное полотно — его дочерний объект с коллайдером. Скрипит.
+    /// дверное полотно — его дочерний объект с коллайдером.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DoorInteractable : Interactable
@@ -19,7 +19,7 @@ namespace DeadSignal
         private float progress;
         private Quaternion closedRotation;
         private AudioSource source;
-        private AudioClip creak;
+        private AudioClip opening, fullClose, quickClose;
 
         public bool IsOpen => isOpen;
         public override string Prompt => isOpen ? closePrompt : openPrompt;
@@ -35,14 +35,21 @@ namespace DeadSignal
             source.minDistance = 1.5f;
             source.maxDistance = 18f;
             source.playOnAwake = false;
-            creak = CreateCreak();
+            opening = GameplayAudio.LoadClip("DoorOpen");
+            fullClose = GameplayAudio.LoadClip("DoorClose/Full");
+            quickClose = GameplayAudio.LoadClip("DoorClose/Quick");
         }
 
         public override void Interact()
         {
             isOpen = !isOpen;
-            source.pitch = isOpen ? 1f : 0.85f;
-            source.PlayOneShot(creak, 0.55f);
+            source.Stop();
+            // При развороте почти закрытой двери нужен короткий звук щелчка.
+            bool playFullClose = !isOpen && progress >= 0.65f;
+            source.clip = isOpen ? opening : playFullClose ? fullClose : quickClose;
+            source.pitch = playFullClose ? 1.35f / (openSeconds * progress) : 1f;
+            source.volume = isOpen ? 0.65f : 0.35f;
+            if (source.clip != null) source.Play();
         }
 
         private void Update()
@@ -57,34 +64,6 @@ namespace DeadSignal
         {
             float eased = progress * progress * (3f - 2f * progress);
             transform.localRotation = closedRotation * Quaternion.Euler(0f, openAngle * eased, 0f);
-        }
-
-        /// <summary>Скрип: пила с плавающей частотой + шум.</summary>
-        private static AudioClip CreateCreak()
-        {
-            const int rate = 44100;
-            int samples = (int)(rate * 0.9f);
-            var data = new float[samples];
-            var random = new System.Random(3);
-            float phase = 0f;
-            for (int i = 0; i < samples; i++)
-            {
-                float t = i / (float)samples;
-                float frequency = 180f + 140f * Mathf.Sin(t * 9f) + 60f * Mathf.PerlinNoise(t * 40f, 0f);
-                phase += frequency / rate;
-                float saw = (phase - Mathf.Floor(phase)) * 2f - 1f;
-                float grain = Mathf.PerlinNoise(t * 300f, 1f) > 0.55f ? 1f : 0.3f;
-                float envelope = Mathf.Sin(t * Mathf.PI) * (0.7f + 0.3f * Mathf.Sin(t * 23f));
-                data[i] = (saw * 0.5f * grain + ((float)random.NextDouble() - 0.5f) * 0.1f) * envelope * 0.35f;
-            }
-            var clip = AudioClip.Create("DoorCreak", samples, 1, rate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
-        private void OnDestroy()
-        {
-            if (creak != null) Destroy(creak);
         }
     }
 }
