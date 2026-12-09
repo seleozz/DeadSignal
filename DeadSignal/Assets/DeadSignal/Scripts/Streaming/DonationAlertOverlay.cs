@@ -102,7 +102,7 @@ namespace DeadSignal.Streaming
         internal void Clear()
         {
             pending.Clear();
-            root.gameObject.SetActive(false);
+            if (root != null) root.gameObject.SetActive(false);
         }
 
         private void Show(StreamSession.Donation donation, bool story)

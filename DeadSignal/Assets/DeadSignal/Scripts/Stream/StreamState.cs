@@ -7,7 +7,6 @@ namespace DeadSignal
     /// <summary>
     /// «Прямой эфир» в лесу: онлайн, чат и донаты. Живёт между кадрами как статическое состояние;
     /// продвигает его <see cref="StreamOverlay"/> (передаёт контекст: темно ли, бежит ли герой и т.п.).
-    /// Онлайн: день 1 — сотни, растёт и скачет от событий; день 2 — тысячи; дальше — десятки тысяч.
     /// </summary>
     public static class StreamState
     {
@@ -30,6 +29,7 @@ namespace DeadSignal
         public enum Event { ItemPicked, ItemUsed, ItemDropped, FlashlightOn, FlashlightOff, Hurt, Slept, EnteredCabin, MapOpened, LowBattery, OwlSeen, OwlFled, BirdsPassed, TwigSnap }
 
         private const int MaxMessages = 60;
+        private const int StartingViewers = 2400;
         private static readonly List<Message> chat = new();
         private static readonly List<Message> donations = new();
         private static System.Random random = new();
@@ -43,7 +43,7 @@ namespace DeadSignal
         public static IReadOnlyList<Message> Chat => chat;
         public static IReadOnlyList<Message> Donations => donations;
         public static float LiveSeconds { get; private set; }
-        public static int Viewers => started ? shownViewers : 347;
+        public static int Viewers => started ? shownViewers : StartingViewers;
         /// <summary>Изменение онлайна за последний шаг (для стрелочки ↑/↓).</summary>
         public static int ViewerDelta => shownViewers - previousShown;
         public static string ViewersText => Format(Viewers);
@@ -81,8 +81,8 @@ namespace DeadSignal
             if (started) return;
             started = true;
             random = new System.Random(Environment.TickCount);
-            viewers = viewerTarget = 347f;
-            shownViewers = previousShown = 347;
+            viewers = viewerTarget = StartingViewers;
+            shownViewers = previousShown = StartingViewers;
             nextChat = 1.5f;
             nextDonation = 15f;
             nextViewerStep = 1f;
@@ -110,9 +110,9 @@ namespace DeadSignal
 
             // Онлайн.
             float minutes = LiveSeconds / 60f;
-            float baseline = context.Day <= 1 ? 347f + minutes * 22f
-                           : context.Day == 2 ? 2300f + minutes * 40f
-                           : 17000f + minutes * 300f;
+            float baseline = context.Day <= 1 ? StartingViewers + minutes * 135f
+                           : context.Day == 2 ? 7200f + minutes * 260f
+                           : 31000f + minutes * 630f;
             if (context.Dark && !context.FlashlightOn) baseline *= 1.08f; // в темноте смотрят внимательнее
             if (context.LowHealth) baseline *= 1.25f;                     // драма собирает онлайн
             spike = Mathf.MoveTowards(spike, 0f, dt * 0.012f);
@@ -289,8 +289,8 @@ namespace DeadSignal
 
         private static readonly (int amount, string text)[] DonationPool =
         {
-            (100, "на батарейки"), (150, "держись там"), (200, "покажи что в кустах"), (300, "зайди в дом"),
-            (500, "поверни камеру назад"), (500, "зайди в заброшенный дом"), (250, "спой что-нибудь, страшно же"),
+            (100, "на батарейки"), (150, "держись там"), (200, "покажи что в кустах"),
+            (500, "поверни камеру назад"), (250, "спой что-нибудь, страшно же"),
             (1000, "иди на звук"), (700, "не выключай фонарь"), (3000, "проведи ночь без костра"), (400, "Мира передаёт привет")
         };
 
@@ -319,6 +319,24 @@ namespace DeadSignal
             Push(message);
             Bump(amount >= 10_000 ? 0.4f : 0.06f);
             DonationReceived?.Invoke(message);
+        }
+
+        /// <summary>Сообщение в чат от конкретного ника (сценарные события: петля леса и т.п.).</summary>
+        public static void Post(string nick, string text, Kind kind = Kind.Normal)
+        {
+            if (started) Add(nick, text, kind);
+        }
+
+        /// <summary>Сообщение в чат от случайного зрителя.</summary>
+        public static void PostRandom(string text)
+        {
+            if (started) Say(text);
+        }
+
+        /// <summary>Всплеск онлайна — событие «собирает» зрителей.</summary>
+        public static void Hype(float amount)
+        {
+            if (started) Bump(amount);
         }
 
         private static void Say(string text) => Add(Nicks[random.Next(Nicks.Length)], text);

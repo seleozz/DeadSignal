@@ -31,6 +31,12 @@ namespace DeadSignal
 
         protected abstract void Define();
 
+        protected void ClearSteps()
+        {
+            steps.Clear();
+            QuestLog.Clear();
+        }
+
         protected Step Add(string id, string title, Func<bool> done, params string[] after)
         {
             var step = new Step { Id = id, Title = title, Done = done, After = after ?? Array.Empty<string>() };

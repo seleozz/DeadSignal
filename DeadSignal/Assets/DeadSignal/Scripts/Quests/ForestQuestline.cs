@@ -12,7 +12,7 @@ namespace DeadSignal
         private Flashlight flashlight;
         private PlayerInventory inventory;
         private Transform cabin;
-        private int startDay;
+        private bool morning;
 
         protected override void Define()
         {
@@ -20,7 +20,6 @@ namespace DeadSignal
             inventory = GetComponent<PlayerInventory>();
             GameObject cabinObject = GameObject.Find("Forester Cabin");
             cabin = cabinObject != null ? cabinObject.transform : null;
-            startDay = GameClock.Day;
 
             Add("light", "Включить фонарик [F]", () => flashlight == null || flashlight.IsOn);
 
@@ -31,14 +30,23 @@ namespace DeadSignal
             var food = Add("food", "Найти что-нибудь поесть", () => Has("CannedFood"), "light");
             food.OnComplete = () => Think("Тушёнка. Мира бы одобрила. Наверное.");
 
-            var shelter = Add("shelter", "Найти, где переждать ночь", () => NearCabin(), "water", "food");
+            var shelter = Add("shelter", "Найти, где переждать ночь", NearCabin, "water", "food");
             shelter.OnReveal = () => Think("Темнеет всё сильнее. Ночевать под ёлкой я не подписывался.");
             shelter.OnComplete = () => Think("Домик лесничего... Свет горит. Кто-то же его зажёг?");
 
-            var sleep = Add("sleep", "Лечь спать в домике", () => GameClock.Day > startDay, "shelter");
-            sleep.OnComplete = () => Think("Утро. Стрим всё ещё идёт. Я его не включал.", 4f);
+            Add("sleep", "Переночевать в домике лесничего", () => GameClock.Day > 1, "shelter");
+        }
 
-            Add("exit", "День 2. Найти выход из леса", () => false, "sleep");
+        protected override void Update()
+        {
+            if (!morning && GameClock.Day > 1 && !Player.IsInputBlocked)
+            {
+                morning = true;
+                ClearSteps();
+                var loop = GetComponent<ForestLoop>();
+                Add("exit", "Попытаться выйти к машине по тропе", () => loop != null && loop.RecognizedReturn);
+            }
+            base.Update();
         }
 
         // Запоминаем всё, что когда-либо подбирали: если воду выпили до появления задачи — она всё равно засчитана.

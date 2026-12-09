@@ -18,7 +18,8 @@ namespace DeadSignal
         {
             get
             {
-                int minutes = (int)(Hours * 60f) % (24 * 60);
+                // Компенсируем округление float на границе целой минуты (например, 06:10).
+                int minutes = UnityEngine.Mathf.FloorToInt(Hours * 60f + 0.0001f) % (24 * 60);
                 return $"{minutes / 60:00}:{minutes % 60:00}";
             }
         }
@@ -38,6 +39,6 @@ namespace DeadSignal
             DayChanged?.Invoke(Day);
         }
 
-        public static void SetHours(float hours) => Hours = (hours % 24f + 24f) % 24f;
+        public static void SetHours(float hours) => Hours = UnityEngine.Mathf.Repeat(hours, 24f);
     }
 }

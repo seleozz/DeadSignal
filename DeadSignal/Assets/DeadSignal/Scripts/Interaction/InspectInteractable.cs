@@ -15,6 +15,14 @@ namespace DeadSignal
 
         public override string Prompt => prompt;
 
+        /// <summary>Сменить мысли на лету: лес меняется (на камне проступает надпись и т.п.).</summary>
+        public void SetThoughts(string[] newThoughts, string[] newRepeatThoughts = null)
+        {
+            thoughts = newThoughts;
+            repeatThoughts = newRepeatThoughts;
+            inspected = false;
+        }
+
         public override void Interact()
         {
             var lines = inspected && repeatThoughts != null && repeatThoughts.Length > 0 ? repeatThoughts : thoughts;
