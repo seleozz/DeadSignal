@@ -99,7 +99,6 @@ namespace DeadSignal.Streaming
             Paint(Box(launcher, "Divider", 12, 431, 326, 1), Skin.edge);
             lockButton = MenuPower("Lock computer", "Заблокировать", 440);
             restartButton = MenuPower("Restart", "Перезагрузить", 485);
-            shutdownButton = MenuPower("Shut down", "Выключить", 530);
             launcher.gameObject.SetActive(false);
 
             notices = Bottom(desktop, "Notifications", 1468, 76, 434, 0);

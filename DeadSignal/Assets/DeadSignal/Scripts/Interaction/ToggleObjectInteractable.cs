@@ -6,6 +6,7 @@ namespace DeadSignal
     public sealed class ToggleObjectInteractable : Interactable
     {
         [SerializeField] private GameObject target;
+        [SerializeField] private Collider interactionCollider;
         [SerializeField] private GameObject[] additionalTargets;
         [SerializeField] private Renderer powerIndicator;
         [SerializeField] private Material poweredMaterial, unpoweredMaterial;
@@ -17,6 +18,8 @@ namespace DeadSignal
 
         public override string Prompt => target == null ? string.Empty
             : IsPowered ? turnOffPrompt : turnOnPrompt;
+
+        internal override bool CanTarget(Collider hit) => interactionCollider == null || hit == interactionCollider;
 
         public override void Interact()
         {

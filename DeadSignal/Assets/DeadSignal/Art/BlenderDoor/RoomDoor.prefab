@@ -199,7 +199,6 @@ GameObject:
   m_Component:
   - component: {fileID: 391842658649214877}
   - component: {fileID: 3812263121351961988}
-  - component: {fileID: 6278663896108628882}
   m_Layer: 0
   m_Name: Hinge
   m_TagString: Untagged
@@ -244,23 +243,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.89779633, y: 2.0686963, z: 0.076}
   m_Center: {x: 0.44889817, y: 1.0343653, z: -0.039}
---- !u!114 &6278663896108628882
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6156910971363322398}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: df008e7fc1884784e86ac2bd7eb0fa61, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DeadSignal.DoorInteractable
-  openAngle: -90
-  openSeconds: 1.1
-  startOpen: 0
-  openPrompt: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0434\u0432\u0435\u0440\u044C"
-  closePrompt: "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0434\u0432\u0435\u0440\u044C"
 --- !u!1 &6312636331414275745
 GameObject:
   m_ObjectHideFlags: 0

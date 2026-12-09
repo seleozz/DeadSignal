@@ -217,6 +217,7 @@ namespace DeadSignal.Streaming
         {
             if (on == powered || skin == null || existingComputer == null) return;
             if (on) { PowerOn(); return; }
+            Sound(skin.shutdown);
             powered = false;
             if (portraitCamera != null) portraitCamera.enabled = false;
             StopScreenCapture();
@@ -235,14 +236,6 @@ namespace DeadSignal.Streaming
         }
 
         internal void Restart() => PowerOn();
-
-        internal void ShutDown()
-        {
-            Sound(skin.shutdown);
-            if (Session.IsLive) Session.StopStream();
-            if (power != null && power.IsPowered) power.Interact();
-            Exit();
-        }
 
         internal RenderTexture CaptureScreen(bool enabled)
         {

@@ -6,6 +6,7 @@ namespace DeadSignal
     {
         public abstract string Prompt { get; }
         public virtual string PromptPrefix => "[E]  ";
+        internal virtual bool CanTarget(Collider hit) => true;
         public abstract void Interact();
     }
 }

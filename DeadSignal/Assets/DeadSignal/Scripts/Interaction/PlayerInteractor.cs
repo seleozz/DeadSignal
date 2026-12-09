@@ -24,7 +24,11 @@ namespace DeadSignal
             {
                 var view = viewCamera.transform;
                 if (Physics.Raycast(view.position, view.forward, out RaycastHit hit, range, sightMask, QueryTriggerInteraction.Ignore))
-                    target = hit.collider.GetComponentInParent<Interactable>();
+                {
+                    var candidate = hit.collider.GetComponentInParent<Interactable>();
+                    if (candidate != null && candidate.CanTarget(hit.collider))
+                        target = candidate;
+                }
             }
 
             string message = TargetPrompt(target);

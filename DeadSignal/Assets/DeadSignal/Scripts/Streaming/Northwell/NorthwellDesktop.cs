@@ -92,8 +92,7 @@ namespace DeadSignal.Streaming
             ui.Bind(lockButton, () => { SetLauncher(false); SetScreen(Screen.Lock); });
             ui.Bind(restartButton, () => ShowModal("Перезагрузить компьютер?", "Текущая трансляция продолжится.",
                 computer.Restart, "Перезагрузить"));
-            ui.Bind(shutdownButton, () => ShowModal("Выключить компьютер?", "Текущая трансляция завершится.",
-                computer.ShutDown, "Выключить"));
+            if (shutdownButton != null) shutdownButton.gameObject.SetActive(false);
             ui.Bind(modalAccept, () => { Action action = modalAction; CloseModal(); action?.Invoke(); });
             ui.Bind(modalCancel, CloseModal);
             ui.Bind(networkButton, () => OpenSettings(3));

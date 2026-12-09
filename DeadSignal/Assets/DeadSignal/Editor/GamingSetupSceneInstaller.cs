@@ -99,6 +99,13 @@ namespace DeadSignal.Editor
             dark.name = "Screen Off";
             dark.GetComponent<Renderer>().sharedMaterial = darkMaterial;
             Undo.RegisterCreatedObjectUndo(dark, "Add unpowered screen");
+            if (destination == "Right")
+            {
+                Bounds screenBounds = CombinedBounds(monitorArt, new[] { monitorArt });
+                var screenCollider = Undo.AddComponent<BoxCollider>(monitorArt.gameObject);
+                screenCollider.center = screenBounds.center;
+                screenCollider.size = screenBounds.size + Vector3.one * 0.008f;
+            }
             Undo.SetTransformParent(screen, display, "Connect screen to existing power control");
             screen.localPosition -= new Vector3(0, 0, 0.002f);
             foreach (Transform block in displayBlocks) Hide(block);

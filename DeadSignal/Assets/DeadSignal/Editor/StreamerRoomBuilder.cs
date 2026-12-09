@@ -135,13 +135,13 @@ namespace DeadSignal.Editor
             BuildMonitor(computer, powered, "Monitor Left", -0.67f, -19, screenViolet);
             BuildMonitor(computer, powered, "Monitor Center", 0, 0, screenBlue);
             BuildMonitor(computer, powered, "Monitor Right", 0.67f, 19, screenTeal);
-            Box(computer, "PC Tower", (0.77f, 0.28f, 0.04f), (0.33f, 0.54f, 0.50f), black);
+            var tower = Box(computer, "PC Tower", (0.77f, 0.28f, 0.04f), (0.33f, 0.54f, 0.50f), black);
             Box(computer, "PC Front Panel", (0.77f, 0.28f, -0.219f), (0.26f, 0.46f, 0.016f), screenOff, false);
             Box(powered, "PC Vertical Light", (0.865f, 0.28f, -0.23f), (0.017f, 0.38f, 0.009f), cyan, false);
             Box(computer, "Keyboard", (-0.13f, 0.819f, -0.215f), (0.43f, 0.038f, 0.145f), black);
             Box(computer, "Mouse", (0.23f, 0.828f, -0.21f), (0.07f, 0.054f, 0.105f), black);
             LightAt(powered, "Monitor RGB Spill", (0, 1.03f, -0.42f), "#698CFF", 2.0f, 2.1f, LightShadows.None);
-            AddToggle(computer, powered, "Включить компьютер", "Выключить компьютер");
+            AddToggle(computer, powered, "Включить компьютер", "Выключить компьютер", tower.GetComponent<Collider>());
 
             Transform lamp = Group("Desk Lamp", desk, (-0.99f, 0.80f, 0.07f));
             Box(lamp, "Lamp Foot", (0, 0.024f, 0), (0.18f, 0.048f, 0.18f), black);
@@ -295,10 +295,12 @@ namespace DeadSignal.Editor
             element.sizeDelta = size;
         }
 
-        private static void AddToggle(Transform source, Transform target, string turnOn, string turnOff)
+        private static void AddToggle(Transform source, Transform target, string turnOn, string turnOff,
+            Collider interactionCollider = null)
         {
             var toggle = new SerializedObject(source.gameObject.AddComponent<ToggleObjectInteractable>());
             toggle.FindProperty("target").objectReferenceValue = target.gameObject;
+            toggle.FindProperty("interactionCollider").objectReferenceValue = interactionCollider;
             toggle.FindProperty("turnOnPrompt").stringValue = turnOn;
             toggle.FindProperty("turnOffPrompt").stringValue = turnOff;
             toggle.ApplyModifiedPropertiesWithoutUndo();
